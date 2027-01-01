@@ -107,14 +107,10 @@ What is true of the live site, and so has to hold for every change:
   signed its sender in. It depends on things at Meta that the repository
   cannot see (the webhook's address, the app being subscribed to the
   WhatsApp account, the number staying registered on the Cloud API), so
-  `/api/health` says, under `whatsapp`, when Meta last verified the
-  webhook, delivered, was refused, when a message last arrived and when
-  someone last signed in (README, "Checking that WhatsApp reaches the
-  board"): look there before assuming it still does. Those details, and
-  how the site runs, are only for a request sending the
-  `HANDYMAN_HEALTH_TOKEN` setting (a Vercel Environment Variable) as the
-  `X-Health-Token` header; anyone else is told only that the site is up
-  and how many jobs there are.
+  look at the site's request log (Vercel's Runtime Logs) before assuming
+  it still does: each call Meta makes to `/api/whatsapp` is a line there
+  with its status (README, "Checking that WhatsApp reaches the board").
+  `/api/health` says only that the site is up and how many jobs there are.
 - **The footer shows the version** and no contributor names: there is no
   git history there to read them from.
 - **The data is not part of the code.** It is in the database and

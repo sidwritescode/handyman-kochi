@@ -14,7 +14,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 import helpers
-from helpers import ANU, BEN, HEALTH, K, OwnSiteCase, SiteCase, a_post, photo, until
+from helpers import ANU, BEN, K, OwnSiteCase, SiteCase, a_post, photo, until
 
 from handyman_kochi.cache import SqliteCache
 
@@ -38,7 +38,7 @@ def make_the_cache_file(data_dir):
 def all_workers(site, without=None, tries=60):
     """The process ids of the workers answering a run of new connections,
     once all of them have shown up (and `without` has not); else None."""
-    found = set(site.get("/api/health", headers=HEALTH).json()["worker"] for _ in range(tries))
+    found = set(site.get("/api/health").json()["worker"] for _ in range(tries))
     return found if len(found) == WORKERS and without not in found else None
 
 
@@ -47,7 +47,7 @@ def through(site, worker, method, path, body=None, **kwargs):
     for _ in range(600):
         connection = site.connect()
         try:
-            if site.send(connection, "GET", "/api/health", headers=HEALTH).json()["worker"] == worker:
+            if site.send(connection, "GET", "/api/health").json()["worker"] == worker:
                 return site.send(connection, method, path, {} if body is None and method == "POST" else body, **kwargs)
         finally:
             connection.close()
@@ -87,10 +87,11 @@ class SeveralWorkers(SiteCase):
         self.assertEqual(len(set(self.workers)), 3)
         self.assertNotIn(self.site.process.pid, self.workers)        # the process that was started only minds the workers
         for worker in self.workers:
-            health = self.through(worker, "GET", "/api/health", headers=HEALTH).json()
-            self.assertEqual((health["worker"], health["workers"], health["cache"], health["storage"], health["ok"]),
-                             (worker, 3, "sqlite", "sqlite", True))
+            health = self.through(worker, "GET", "/api/health").json()
+            self.assertEqual((sorted(health), health["worker"], health["ok"]), (["jobs", "ok", "worker"], worker, True))
+            self.assertIn("(worker %d of 3)" % worker, self.site.log())
         self.assertEqual(self.site.log().count("Handyman Kochi listening on port %d" % self.site.port), 3)
+        self.assertEqual(self.site.log().count("from 'sqlite' storage, 'sqlite' cache"), 3)
 
     def test_a_post_through_one_worker_is_on_the_board_through_the_others(self):
         one, two, three = self.workers

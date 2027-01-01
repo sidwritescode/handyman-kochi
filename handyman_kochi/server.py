@@ -36,13 +36,6 @@ or the env file of a machine of one's own), never in the repository.
   HANDYMAN_WHATSAPP_TOKEN         } to answer "you are signed in" on WhatsApp;
   HANDYMAN_WHATSAPP_PHONE_ID      } without both, signing in works but is silent
 
-Seeing the details of /api/health (optional, and a secret of the same kind):
-  HANDYMAN_HEALTH_TOKEN     any text of your choosing; /api/health gives its full
-                            report only to a request carrying it as the
-                            X-Health-Token header. Without it, or unset, the
-                            answer is only whether the site is up and how many
-                            jobs there are.
-
 A secret of the site's own (optional; see storage.py, "a secret of the
 site's own"). Read there, never here: this layer does not know it.
   HANDYMAN_SECRET                 what accounts are sealed with and limits keyed with
@@ -94,7 +87,6 @@ WHATSAPP_APP_SECRET = os.environ.get("HANDYMAN_WHATSAPP_APP_SECRET", "").strip()
 WHATSAPP_VERIFY_TOKEN = os.environ.get("HANDYMAN_WHATSAPP_VERIFY_TOKEN", "").strip()
 WHATSAPP_TOKEN = os.environ.get("HANDYMAN_WHATSAPP_TOKEN", "").strip()
 WHATSAPP_PHONE_ID = os.environ.get("HANDYMAN_WHATSAPP_PHONE_ID", "").strip()
-HEALTH_TOKEN = os.environ.get("HANDYMAN_HEALTH_TOKEN", "").strip()
 WHATSAPP_API = os.environ.get("HANDYMAN_WHATSAPP_API", "https://graph.facebook.com").rstrip("/")
 # Behind a proxy on another machine (a hosting platform's edge, say) every
 # connection comes from the proxy, so the visitor's address is the one it
@@ -266,14 +258,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/whatsapp":
                 return self.verify_whatsapp()
             if path == "/api/health":
-                report = dict(BOARD.health(), max_connections=MAX_CONNECTIONS,
-                              workers=RUNNING["workers"], cache=RUNNING["cache"], worker=os.getpid())
-                # The details (how the site runs, when WhatsApp was last
-                # heard from) are for whoever runs it, who sends the token.
-                # Anyone else learns only that it is up, and the number of
-                # jobs, which /api/jobs shows anyway.
-                if not (HEALTH_TOKEN and same_text(self.headers.get("X-Health-Token", ""), HEALTH_TOKEN)):
-                    report = {"ok": report["ok"], "jobs": report["jobs"]}
+                report = BOARD.health()
+                # Only with several worker processes (a machine of one's own,
+                # never Vercel): which one answered, so the tests can reach each.
+                if RUNNING["workers"] > 1:
+                    report["worker"] = os.getpid()
                 return self.send_json(200, report)
             if path == "/api/about":
                 return self.send_json(200, BOARD.about())
@@ -406,9 +395,7 @@ class Handler(BaseHTTPRequestHandler):
         if not WHATSAPP_VERIFY_TOKEN:
             return self.fail(404, "Not found.")
         if first("hub.mode") != "subscribe" or not same_text(first("hub.verify_token"), WHATSAPP_VERIFY_TOKEN):
-            BOARD.whatsapp_saw("verify_refused")
             return self.fail(403, "That is not the verify token of this site.")
-        BOARD.whatsapp_saw("verified")
         self.respond(200, first("hub.challenge")[:200].encode("utf-8"), "text/plain; charset=utf-8",
                      {"Cache-Control": "no-store"})
 
@@ -422,9 +409,7 @@ class Handler(BaseHTTPRequestHandler):
         # Anyone can call this address. Only Meta can sign the body with the app's secret.
         signed = "sha256=" + hmac.new(WHATSAPP_APP_SECRET.encode("utf-8"), raw, hashlib.sha256).hexdigest()
         if not same_text(self.headers.get("X-Hub-Signature-256", ""), signed):
-            BOARD.whatsapp_saw("refused")
             return self.fail(403, "That delivery is not signed by WhatsApp.")
-        BOARD.whatsapp_saw("delivered")
         for wa, phone, name, text in whatsapp_messages(raw):
             try:
                 answer = BOARD.whatsapp_message(wa, phone, name, text)

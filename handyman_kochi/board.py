@@ -348,9 +348,6 @@ CODE_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z0-9]{3})-?([A-Za-z0-9]{3})(?![A-Z
 SIGN_OUT_RE = re.compile(r"^\W*(sign\s*out|log\s*out)\W*\Z", re.IGNORECASE)
 DELETE_RE = re.compile(r"^\W*(delete|erase|remove)\s+my\s+account\W*\Z", re.IGNORECASE)
 SITE_NAME = "Handyman Kochi"
-# What /api/health says of the WhatsApp side (Board.whatsapp_seen), and how long a note of it is kept.
-WHATSAPP_EVENTS = ("verified", "verify_refused", "delivered", "refused", "message", "signed_in")
-WHATSAPP_EVENT_SECONDS = 30 * 24 * 3600
 
 
 def visitor_id(key):
@@ -617,7 +614,6 @@ class Board(object):
         wa, phone = str(wa or "")[:64], re.sub(r"[^0-9]", "", str(phone or ""))[:20]
         if not (wa or phone) or not isinstance(text, str) or not self.sign_in_offered():
             return None
-        self.whatsapp_saw("message")
         if not self.throttle.allow("wa:" + (wa or phone), self.settings.messages_per_hour, 3600):
             return None
         text = text[:500]
@@ -641,7 +637,6 @@ class Board(object):
                 name = ""
             self.users.sign_in(wa, phone, name, str(browser), int(time.time()))
             self.cache.delete("signin:" + code)   # a code works once
-            self.whatsapp_saw("signed_in")
             return ("You are signed in to %s. Go back to the page: it will show your name in a moment.\n\n"
                     "If this was not you, reply SIGN OUT." % SITE_NAME)
         if SITE_NAME.lower() in text.lower():
@@ -1077,55 +1072,13 @@ class Board(object):
         }
 
     def health(self):
-        report = {
-            "ok": True,
-            "jobs": self.jobs.count_jobs(),
-            "storage": self.storage_kind,
-            "max_jobs": self.settings.max_jobs,
-            "max_data_mb": self.settings.max_data_bytes // MB,
-        }
-        if self.settings.whatsapp_number and self.cache is not None:
-            report["whatsapp"] = self.whatsapp_seen()
+        report = {"ok": True, "jobs": self.jobs.count_jobs()}
         # On a site that was given a secret to keep accounts under: whether
         # it is in use, and how far along. Numbers only; absent otherwise.
         sealing = self.users.sealing() if self.users is not None else None
         if sealing:
             report["sealing"] = sealing
         return report
-
-    # ---- whether the WhatsApp side is alive ---------------------------------
-    #
-    # Whoever sets the webhook up at Meta cannot see from there whether its
-    # calls arrive here and are believed. So the board notes when each thing
-    # last happened, and /api/health shows it: a time (seconds since 1970)
-    # or null, and nothing about who or what. Anyone can cause the two
-    # "refused" ones by calling the webhook wrongly; they say only that
-    # someone did.
-    #   verified        Meta asked whether this is the webhook, with the right verify token
-    #   verify_refused  someone asked with the wrong verify token
-    #   delivered       a delivery arrived, signed with the app's secret
-    #   refused         a delivery arrived that was not signed with it
-    #   message         a delivery carried a message someone wrote
-    #   signed_in       a message carried a code, and signed its sender in
-
-    def whatsapp_saw(self, event):
-        """Note that this happened just now. Never a reason to fail."""
-        if self.cache is None or event not in WHATSAPP_EVENTS:
-            return
-        try:
-            self.cache.set("whatsapp:" + event, int(time.time()), ttl=WHATSAPP_EVENT_SECONDS)
-        except Exception as exc:   # a note for whoever runs the site: the call it is about goes on
-            sys.stderr.write("could not note a WhatsApp %s: %s\n" % (event, exc))
-
-    def whatsapp_seen(self):
-        seen = {}
-        for event in WHATSAPP_EVENTS:
-            try:
-                at = self.cache.get("whatsapp:" + event)
-            except Exception:
-                at = None
-            seen[event] = at if isinstance(at, int) and not isinstance(at, bool) else None
-        return seen
 
     def about(self):
         """Running version and contributor names, as written by deploy/update.sh.

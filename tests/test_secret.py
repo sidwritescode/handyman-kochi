@@ -244,7 +244,7 @@ class WithoutASecret(object):
         self.assertEqual((stored["wa"], stored["phone"], stored["name"]), (ANU_WA, ANU_PHONE, "Anu Varghese"))
         self.assertNotIn("sealed", stored)
         self.assertNotIn("sealing", board.health())
-        self.assertEqual(sorted(board.health()), ["jobs", "max_data_mb", "max_jobs", "ok", "storage", "whatsapp"])
+        self.assertEqual(sorted(board.health()), ["jobs", "ok"])
         self.assertEqual((board.users.waiting, board.users.shut), (set(), {}))
 
     def test_limits_are_counted_against_what_they_always_were(self):

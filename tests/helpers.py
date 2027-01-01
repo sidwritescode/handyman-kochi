@@ -67,12 +67,6 @@ SCRIPT = "<script>alert(1)</script>"
 # refresh() themselves.
 QUIET_ENV = {"HANDYMAN_CACHE_REFRESH_SECONDS": "3600", "HANDYMAN_CACHE_FLUSH_SECONDS": "3600"}
 
-# Every server the tests start is given this, and /api/health gives its full
-# report only to a request that sends it back. HEALTH is that header, for
-# the tests that read the report's details.
-HEALTH_TOKEN = "made-up-health-token-for-these-tests"
-HEALTH = {"X-Health-Token": HEALTH_TOKEN}
-
 
 # ---- sample files, recognisable by their first bytes --------------------------
 
@@ -471,7 +465,7 @@ class Site(object):
         self.port = None
         self.process = None
         self.log_path = data_dir.rstrip(os.sep) + ".log"   # beside the data, in the test's own folder
-        self.settings = dict({"HANDYMAN_STORAGE": storage, "HANDYMAN_HEALTH_TOKEN": HEALTH_TOKEN}, **env)
+        self.settings = dict({"HANDYMAN_STORAGE": storage}, **env)
         self.command = [sys.executable, "-B", os.path.join(ROOT, "server.py")]   # how a host set up with deploy/ starts it
 
     def start(self, wait=True):

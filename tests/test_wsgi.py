@@ -23,7 +23,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from helpers import ANU, BEN, CAT, HEALTH, NUMBER, OwnSiteCase, TempDirCase, a_post, jpeg, message, needs_cipher, until
+from helpers import ANU, BEN, CAT, NUMBER, OwnSiteCase, TempDirCase, a_post, jpeg, message, needs_cipher, until
 
 from handyman_kochi import wsgi
 from handyman_kochi.storage import CachedJobStorage, CachedProfileStorage, FileProfileStorage
@@ -80,10 +80,6 @@ class ThePieces(unittest.TestCase):
         self.assertEqual(sorted(lines[1:-2]), ["Connection: close", "Content-Length: 12", "Content-Type: application/json",
                                                "Host: board.example", "X-Forwarded-For: 203.0.113.7", "X-Visitor: key"])
         self.assertEqual(lines[-2:], ["", ""])
-
-    def test_the_token_for_health_s_details_arrives_as_the_header_the_site_reads(self):
-        self.assertIn("X-Health-Token: %s" % helpers.HEALTH_TOKEN,
-                      self.lines(self.environ(path="/api/health", HTTP_X_HEALTH_TOKEN=helpers.HEALTH_TOKEN)))
 
     def test_the_path_is_encoded_again_and_nothing_can_add_a_line(self):
         self.assertEqual(self.lines(self.environ(path="/media/a b\xe0\xb4\x95.jpg"))[0], "GET /media/a%20b%E0%B4%95.jpg HTTP/1.1")
@@ -243,8 +239,8 @@ class TheSiteOverWsgi(WsgiCase):
 
     def test_everything_a_visitor_does(self):
         site = self.wsgi_site()
-        self.assertEqual(site.get("/api/health", headers=HEALTH).json()["storage"], "file")
         self.assertEqual(site.get("/api/health").json(), {"ok": True, "jobs": 0})
+        self.assertIn("(file storage, ", site.log())
         photo = site.post("/api/uploads", jpeg(40000), client="a.test").json()["file"]
         job = site.post("/api/jobs", a_post("Tap over WSGI", media=[photo]), visitor=ANU, client="a.test")
         self.assertEqual((job.status, job.json()["job"]["mine"]), (201, True))
@@ -328,8 +324,8 @@ class TwoCopiesOfTheSite(WsgiCase):
 
     def test_the_settings_a_hosted_copy_runs_with(self):
         one, _ = self.copies()
-        health = one.get("/api/health", headers=HEALTH).json()
-        self.assertEqual((health["storage"], health["cache"]), ("sqlite", "database"))
+        self.assertEqual(one.get("/api/health").json(), {"ok": True, "jobs": 0})   # one copy, one worker: no "worker"
+        self.assertIn("(sqlite storage, database cache; ", one.log())
         limits = one.get("/api/about").json()["limits"]
         self.assertEqual((limits["image_mb"], limits["audio_mb"]), (4, 4))
         self.assertIn("hosted defaults: HANDYMAN_CACHE, HANDYMAN_CACHE_FLUSH_SECONDS", one.log())
@@ -378,7 +374,7 @@ class TwoCopiesOfTheSite(WsgiCase):
         codes = [copy.post("/api/login", visitor=BEN, client="b.test").status for copy in (one, two) * 16]
         self.assertEqual((codes.count(200), codes.count(429)), (30, 2))
         for copy in (one, two):
-            self.assertEqual(copy.get("/api/health", headers=HEALTH).json()["sealing"], {"on": True, "waiting": 0, "unreadable": 0})
+            self.assertEqual(copy.get("/api/health").json()["sealing"], {"on": True, "waiting": 0, "unreadable": 0})
             self.assertNotIn(KEPT_UNDER, copy.log())
 
     @needs_cipher
@@ -402,7 +398,7 @@ class TwoCopiesOfTheSite(WsgiCase):
         self.assertEqual(self.sql("SELECT COUNT(*) FROM handyman_users"), [(1,)])
         # Through a copy still running without the secret she stays signed in and keeps her job; nobody new
         # is signed in there, and nothing is written over.
-        until(lambda: one.get("/api/health", headers=HEALTH).json().get("sealing") == {"on": False, "waiting": 0, "unreadable": 1},
+        until(lambda: one.get("/api/health").json().get("sealing") == {"on": False, "waiting": 0, "unreadable": 1},
               what="the older copy seeing the seal")
         self.assertEqual(one.get("/api/me", visitor=ANU).json()["signed_in"], True)
         self.assertEqual(one.post("/api/jobs/%s/resolve" % job["id"], visitor=ANU).status, 200)

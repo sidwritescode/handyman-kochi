@@ -93,9 +93,9 @@ There is one live site, the one linked at the top, and no staging site.
   deployment only.
 - **It asks for a sign-in.** It has a WhatsApp number set, so posting,
   commenting, liking or disliking and seeing a poster's number need a
-  sign-in with WhatsApp; reading needs none. Its `/api/health` shows when
-  WhatsApp last reached it, to whoever sends it `HANDYMAN_HEALTH_TOKEN`
-  (see "Checking that WhatsApp reaches the board").
+  sign-in with WhatsApp; reading needs none. Its request log, Vercel's
+  Runtime Logs, shows whether WhatsApp reaches it (see "Checking that
+  WhatsApp reaches the board").
 - **Its footer shows the running version**, and no contributors' names.
 
 "Running it on Vercel" has all of this in full, and is what to follow to
@@ -200,7 +200,6 @@ None of them belongs in this repository.
 | `HANDYMAN_WHATSAPP_APP_SECRET` | none | Proves a delivery really is from WhatsApp |
 | `HANDYMAN_WHATSAPP_VERIFY_TOKEN` | none | Typed once more where the webhook is set up at Meta |
 | `HANDYMAN_WHATSAPP_TOKEN`, `HANDYMAN_WHATSAPP_PHONE_ID` | none | Optional: lets the board answer on WhatsApp |
-| `HANDYMAN_HEALTH_TOKEN` | none | Any long text you make up: `/api/health` gives its details only to a request sending it as the `X-Health-Token` header; see "Checking that WhatsApp reaches the board" |
 | `HANDYMAN_SECRET` | none | A long random text of the site's own. With it, what is kept of an account is sealed (which needs the `cryptography` package) and limits are counted against keyed hashes; see "A secret of the site's own" |
 | `HANDYMAN_SECRET_OLD` | none | The secret used before, while changing it or taking it away |
 
@@ -422,40 +421,27 @@ board gets no answer and is otherwise ignored.
 ### Checking that WhatsApp reaches the board
 
 Meta's dashboard does not show whether its calls arrive and are believed,
-so the board notes when each thing last happened and `/api/health` shows
-it, on a board with a WhatsApp number, to whoever runs the site. Set
-`HANDYMAN_HEALTH_TOKEN` to any long text you make up (on Vercel an
-Environment Variable of the project, like the WhatsApp ones; a secret in
-the same way) and send it as a header:
+but the site's request log does: Vercel's Runtime Logs for the live site,
+`journalctl -u handyman-kochi` on a machine of one's own. Every call to the
+webhook is a line with `/api/whatsapp` and the status it was answered
+with (what follows the `?` is never written: it carries the verify token):
 
 ```
-curl -H "X-Health-Token: <the text you made up>" https://<your site>/api/health
+"GET /api/whatsapp?... HTTP/1.1" 200
+"POST /api/whatsapp HTTP/1.1" 200
 ```
-
-Without it, or with the setting unset, `/api/health` says only that the
-site is up and how many jobs there are. With it, the answer has:
-
-```json
-"whatsapp": {"verified": 1798790000, "verify_refused": null, "delivered": 1798790300,
-             "refused": null, "message": 1798790300, "signed_in": 1798790300}
-```
-
-Each is a time in seconds since 1970, or `null` for "not in the last 30
-days" (or not since a single-process site was restarted). Nothing of who
-wrote or what is kept.
 
 | | It means |
 |---|---|
-| `verified` | Meta asked whether this is the webhook, with the right verify token: the callback URL and token at Meta match the site |
-| `verify_refused` | someone asked with a wrong verify token |
-| `delivered` | a delivery arrived signed with the app's secret: Meta is sending, and `HANDYMAN_WHATSAPP_APP_SECRET` is right |
-| `refused` | a delivery arrived that was not signed with it: a wrong app secret, if it was Meta |
-| `message` | a delivery carried a message someone wrote: the `messages` field is subscribed and the number is on the Cloud API |
-| `signed_in` | a message carried a code and signed its sender in |
+| `GET` 200 | Meta asked whether this is the webhook, with the right verify token: the callback URL and token at Meta match the site |
+| `GET` 403 | someone asked with a wrong verify token |
+| `POST` 200 | a delivery arrived signed with the app's secret: Meta is sending, and `HANDYMAN_WHATSAPP_APP_SECRET` is right |
+| `POST` 403 | a delivery arrived that was not signed with it: a wrong app secret, if it was Meta |
+| 404 | the site has no `HANDYMAN_WHATSAPP_VERIFY_TOKEN` (for `GET`) or `HANDYMAN_WHATSAPP_APP_SECRET` (for `POST`) |
 
 Anyone can call the webhook wrongly, so the two refusals say only that
-someone did. If a message is sent to the number and `delivered` does not
-move, the message never left Meta: the number is not on the Cloud API, the
+someone did. If a message is sent to the number and no `POST` 200 follows,
+the message never left Meta: the number is not on the Cloud API, the
 `messages` field is not subscribed, the callback URL is another site's, or
 the app is not subscribed to the WhatsApp account. That last one is easy
 to miss: the dashboard's own "Test" of the `messages` field arrives all the
@@ -1073,7 +1059,6 @@ port and name; never the password).
 | `HANDYMAN_MYSQL_HOST`, `HANDYMAN_MYSQL_PORT`, `HANDYMAN_MYSQL_USER`, `HANDYMAN_MYSQL_PASSWORD`, `HANDYMAN_MYSQL_DATABASE` | The database, as on any other host |
 | `HANDYMAN_MYSQL_SSL` | `1` for a hosted database such as TiDB Cloud |
 | `HANDYMAN_WHATSAPP_NUMBER`, `HANDYMAN_WHATSAPP_APP_SECRET`, `HANDYMAN_WHATSAPP_VERIFY_TOKEN` | Only for signing in with WhatsApp |
-| `HANDYMAN_HEALTH_TOKEN` | Optional: to see the details of `/api/health`; see "Checking that WhatsApp reaches the board" |
 | `HANDYMAN_MAX_JOBS`, `HANDYMAN_MAX_DATA_MB` | As on any other host, if wanted |
 | `HANDYMAN_REQUIRE_SIGN_IN` | Normally unset: with the WhatsApp number set, the board asks for a sign-in. `0` turns that off |
 | `HANDYMAN_SECRET` | Optional: seals what is kept of accounts. Production only, marked sensitive, with a copy kept elsewhere. Read "A secret of the site's own" before setting, changing or removing it |

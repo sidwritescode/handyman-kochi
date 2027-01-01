@@ -18,7 +18,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from helpers import ANU, ANU_PHONE, ANU_WA, BEN, CAT, HEALTH, NUMBER, AccountCase, OwnSiteCase, SiteCase, a_post, \
+from helpers import ANU, ANU_PHONE, ANU_WA, BEN, CAT, NUMBER, AccountCase, OwnSiteCase, SiteCase, a_post, \
     message, needs_cipher, needs_word_filter, post, sign_in, until
 
 from handyman_kochi.board import CODE_LETTERS, CONTACT_HELP, Settings, clean_contact, given_name, visitor_id
@@ -806,39 +806,21 @@ def deliver(site, body, signed_with=SIGNED_WITH, signature=None, headers=None):
 
 
 class WhatHealthSaysOfWhatsApp(OwnSiteCase):
-    def test_health_says_when_the_whatsapp_side_was_last_heard_from(self):
+    def test_health_says_nothing_of_whatsapp_and_the_request_log_tells_what_meta_did(self):
         site = self.site(**SIGNING)
-
-        def seen():
-            return site.get("/api/health", headers=HEALTH).json()["whatsapp"]
-        events = ("verified", "verify_refused", "delivered", "refused", "message", "signed_in")
-        self.assertEqual(seen(), dict.fromkeys(events))
-        started = int(time.time())
-
-        def since(*happened):
-            now = seen()
-            self.assertEqual(sorted(now), sorted(events))
-            for event in events:
-                if event in happened:
-                    self.assertTrue(started <= now[event] <= time.time() + 1, (event, now))
-                else:
-                    self.assertIsNone(now[event], (event, now))
+        self.assertEqual(site.get("/api/health").json(), {"ok": True, "jobs": 0})
         site.get("/api/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=1")
-        since("verify_refused")
         self.assertEqual(site.get("/api/whatsapp?hub.mode=subscribe&hub.verify_token=%s&hub.challenge=1" % VERIFY).status, 200)
-        since("verify_refused", "verified")
         deliver(site, delivery("hello"), signed_with="someone-else")
-        since("verify_refused", "verified", "refused")
-        deliver(site, delivery("", kind="image"))   # signed, and nobody wrote anything
-        since("verify_refused", "verified", "refused", "delivered")
         deliver(site, delivery("hello, is the plumber free?"))
-        since("verify_refused", "verified", "refused", "delivered", "message")
         deliver(site, delivery(message(site.post("/api/login", visitor=ANU).json()["code"])))
-        since("verify_refused", "verified", "refused", "delivered", "message", "signed_in")
-        # Times, and nothing of who wrote or what.
-        told = site.get("/api/health", headers=HEALTH).body.decode("utf-8")
-        for private in (ANU_PHONE, ANU_WA, "Anu", "plumber", VERIFY, SIGNED_WITH):
-            self.assertNotIn(private, told)
+        self.assertEqual(site.get("/api/health").json(), {"ok": True, "jobs": 0})
+        # What README tells whoever runs the site to look for in the log.
+        log = site.log()
+        for line in ('"GET /api/whatsapp?... HTTP/1.1" 403', '"GET /api/whatsapp?... HTTP/1.1" 200',
+                     '"POST /api/whatsapp HTTP/1.1" 403', '"POST /api/whatsapp HTTP/1.1" 200'):
+            self.assertIn(line, log)
+        self.assertNotIn(VERIFY, log)
 
     def test_a_space_or_line_end_pasted_after_a_setting_does_not_lock_meta_out(self):
         site = self.site(**dict(SIGNING, HANDYMAN_WHATSAPP_VERIFY_TOKEN=" %s\n" % VERIFY,
@@ -848,26 +830,9 @@ class WhatHealthSaysOfWhatsApp(OwnSiteCase):
         self.assertEqual(deliver(site, delivery("hello")).status, 200)
         self.assertEqual(deliver(site, delivery("hello"), signed_with=SIGNED_WITH + " ").status, 403)
 
-    def test_only_whoever_holds_the_token_sees_the_details(self):
-        site = self.site(**SIGNING)
-        full = site.get("/api/health", headers=HEALTH).json()
-        self.assertEqual(sorted(full), ["cache", "jobs", "max_connections", "max_data_mb", "max_jobs", "ok", "storage",
-                                        "whatsapp", "worker", "workers"])
-        self.assertEqual(full["worker"], site.process.pid)
-        for headers in (None, {"X-Health-Token": "wrong"}, {"X-Health-Token": VERIFY}):
-            reply = site.get("/api/health", headers=headers)
-            self.assertEqual((reply.status, reply.json()), (200, {"ok": True, "jobs": full["jobs"]}), headers)
-        self.assertNotIn(helpers.HEALTH_TOKEN, site.log())
-
-    def test_without_the_setting_nobody_sees_the_details(self):
-        site = self.site(**dict(SIGNING, HANDYMAN_HEALTH_TOKEN=""))
-        for headers in (None, HEALTH, {"X-Health-Token": ""}):
-            reply = site.get("/api/health", headers=headers)
-            self.assertEqual((reply.status, reply.json()), (200, {"ok": True, "jobs": 0}), headers)
-
     def test_health_of_a_board_with_no_number_says_nothing_of_whatsapp(self):
         site = self.site(HANDYMAN_WHATSAPP_NUMBER="")
-        self.assertNotIn("whatsapp", site.get("/api/health", headers=HEALTH).json())
+        self.assertNotIn("whatsapp", site.get("/api/health").json())
 
 
 class SigningInOverHttp(SiteCase):
@@ -1176,7 +1141,7 @@ class ASiteGivenASecret(OwnSiteCase):
             me = site.get("/api/me", visitor=ANU).json()
             jobs = site.get("/api/jobs", visitor=ANU).json()["jobs"]
             return (me["signed_in"], me.get("name"), me.get("contact"), me["sign_in"], tuple(job["mine"] for job in jobs),
-                    json.dumps(site.get("/api/health", headers=HEALTH).json().get("sealing"), sort_keys=True))
+                    json.dumps(site.get("/api/health").json().get("sealing"), sort_keys=True))
         return set(once() for _ in range(20))
 
     def test_nothing_of_who_signed_in_is_left_readable_and_the_secret_reaches_no_page_and_no_log(self):
@@ -1186,7 +1151,7 @@ class ASiteGivenASecret(OwnSiteCase):
             self.sign_in(site)
             me = site.get("/api/me", visitor=ANU).json()
             self.assertEqual((me["signed_in"], me["name"], me["contact"]), (True, "Anu Varghese", "9847012345"))
-            self.assertEqual(site.get("/api/health", headers=HEALTH).json()["sealing"], {"on": True, "waiting": 0, "unreadable": 0})
+            self.assertEqual(site.get("/api/health").json()["sealing"], {"on": True, "waiting": 0, "unreadable": 0})
             told = b"".join(site.get(path, visitor=ANU).body for path in
                             ("/", "/app.js", "/api/me", "/api/health", "/api/about", "/api/jobs", "/api/people", "/privacy"))
             self.assertNotIn(KEPT_UNDER.encode("utf-8"), told)
@@ -1276,7 +1241,7 @@ class ASiteGivenASecretAndNotThePackage(OwnSiteCase):
         job = site.post("/api/jobs", a_post("Tap"), visitor=ANU, client="a.test").json()["job"]
         self.assertEqual((job["contact"], job["mine"]), ("9847012345", True))
         self.assertEqual(site.post("/api/me", {"name": "Anu the plumber"}, visitor=ANU).json()["name"], "Anu the plumber")
-        self.assertEqual(site.get("/api/health", headers=HEALTH).json()["sealing"],
+        self.assertEqual(site.get("/api/health").json()["sealing"],
                          {"on": False, "waiting": 1, "unreadable": 0, "off_because": self.NOT_INSTALLED})
         (user,) = self.users()
         self.assertEqual((user["wa"], user["phone"], user["name"], "sealed" in user), (ANU_WA, ANU_PHONE, "Anu the plumber", False))
@@ -1295,7 +1260,7 @@ class ASiteGivenASecretAndNotThePackage(OwnSiteCase):
         self.assertEqual(site.stop(), 0)
         # The package is installed, and the site started again.
         site = self.site(HANDYMAN_SECRET=KEPT_UNDER, **SIGNING)
-        self.assertEqual(site.get("/api/health", headers=HEALTH).json()["sealing"], {"on": True, "waiting": 0, "unreadable": 0})
+        self.assertEqual(site.get("/api/health").json()["sealing"], {"on": True, "waiting": 0, "unreadable": 0})
         self.assertEqual(site.get("/api/me", visitor=ANU).json()["name"], "Anu Varghese")
         self.assertEqual(site.stop(), 0)
         sealed = self.users()
@@ -1304,7 +1269,7 @@ class ASiteGivenASecretAndNotThePackage(OwnSiteCase):
         site = self.site(HANDYMAN_SECRET=KEPT_UNDER, PYTHONPATH=absent, **SIGNING)
         me = site.get("/api/me", visitor=ANU).json()
         self.assertEqual((me["signed_in"], me["sign_in"], me["contact"]), (True, False, ""))
-        self.assertEqual(site.get("/api/health", headers=HEALTH).json()["sealing"],
+        self.assertEqual(site.get("/api/health").json()["sealing"],
                          {"on": False, "waiting": 0, "unreadable": 1, "off_because": self.NOT_INSTALLED})
         self.assertEqual(site.post("/api/login", visitor=BEN, client="b.test").status, 404)
         self.assertEqual(site.post("/api/me", {"name": "Someone"}, visitor=ANU).status, 503)
@@ -1323,7 +1288,7 @@ class SigningInWithSeveralWorkers(OwnSiteCase):
         os.makedirs(self.path("data"))
         SqliteCache(self.path("data", "cache.sqlite3")).close()
         site = self.site("sqlite", HANDYMAN_WORKERS="3", HANDYMAN_CACHE="sqlite", **SIGNING)
-        until(lambda: len(set(site.get("/api/health", headers=HEALTH).json()["worker"] for _ in range(40))) == 3, 30, "three workers")
+        until(lambda: len(set(site.get("/api/health").json()["worker"] for _ in range(40))) == 3, 30, "three workers")
         job = site.post("/api/jobs", a_post("From the laptop"), visitor=ANU, client="a.test").json()["job"]
         for visitor in (ANU, BEN):
             code = site.post("/api/login", visitor=visitor, client="a.test").json()["code"]

@@ -1128,8 +1128,8 @@ class AboutTheBoard(object):
         self.assertEqual(self.board().limits()["email_providers"], [])
 
     def test_health(self):
-        board = self.board(max_jobs=7, max_data_bytes=64 * MB)
-        self.assertEqual(board.health(), {"ok": True, "jobs": 0, "storage": self.KIND, "max_jobs": 7, "max_data_mb": 64})
+        board = self.board()
+        self.assertEqual(board.health(), {"ok": True, "jobs": 0})
         post(board)
         self.assertEqual(board.health()["jobs"], 1)
 

@@ -16,7 +16,7 @@ import subprocess
 import unittest
 
 import helpers
-from helpers import ANU, BEN, CAT, HEALTH, K, ROOT, SCRIPT, OwnSiteCase, SiteCase, a_post, jpeg, needs_word_filter, photo, until, wav
+from helpers import ANU, BEN, CAT, K, ROOT, SCRIPT, OwnSiteCase, SiteCase, a_post, jpeg, needs_word_filter, photo, until, wav
 
 from handyman_kochi.board import CONTACT_HELP, MEDIA_TYPES, given_name, visitor_id
 
@@ -348,26 +348,13 @@ class Api(object):
         self.assertNotIn(visitor_id(BEN), reply.body.decode("utf-8"))
 
     def test_health(self):
-        reply = self.get("/api/health", headers=HEALTH)
+        reply = self.get("/api/health")
         health = reply.json()
-        self.assertEqual(sorted(health), ["cache", "jobs", "max_connections", "max_data_mb", "max_jobs", "ok", "storage", "worker", "workers"])
-        self.assertEqual((reply.status, health["ok"], health["storage"], health["max_jobs"], health["max_data_mb"],
-                          health["max_connections"], health["workers"], health["cache"], health["worker"]),
-                         (200, True, self.STORAGE, 500, 1024, 100, 1, "memory", self.site.process.pid))
+        self.assertEqual((reply.status, reply.header("Cache-Control"), sorted(health), health["ok"]),
+                         (200, "no-store", ["jobs", "ok"], True))
         before = health["jobs"]
         self.new_job()
         self.assertEqual(self.get("/api/health").json()["jobs"], before + 1)
-
-    def test_health_without_the_token_says_only_that_the_site_is_up(self):
-        full = self.get("/api/health", headers=HEALTH)
-        for headers in (None, {"X-Health-Token": "wrong"}, {"X-Health-Token": ""},
-                        {"X-Health-Token": helpers.HEALTH_TOKEN + "x"}, {"X-Health-Token": helpers.HEALTH_TOKEN[:-1]}):
-            reply = self.get("/api/health", headers=headers)
-            self.assertEqual((reply.status, reply.header("Cache-Control")), (200, "no-store"), headers)
-            self.assertEqual(reply.json(), {"ok": True, "jobs": full.json()["jobs"]}, headers)
-        # Not in the address either: only the header counts.
-        self.assertEqual(sorted(self.get("/api/health?token=" + helpers.HEALTH_TOKEN).json()), ["jobs", "ok"])
-        self.assertEqual(full.header("Cache-Control"), "no-store")
 
     def test_about(self):
         about = self.get("/api/about").json()
@@ -990,16 +977,11 @@ class StopAndStart(OwnSiteCase):
 class Settings(OwnSiteCase):
     def test_the_limits_come_from_the_environment(self):
         site = self.site(HANDYMAN_MAX_JOBS="3", HANDYMAN_MAX_DATA_MB="7", HANDYMAN_MAX_CONNECTIONS="9")
-        health = site.get("/api/health", headers=HEALTH).json()
-        self.assertEqual((health["max_jobs"], health["max_data_mb"], health["max_connections"]), (3, 7, 9))
         for number in range(5):
             self.new_job(site, "Job %d" % number)
         self.assertEqual([job["title"] for job in site.get("/api/jobs").json()["jobs"]], ["Job 4", "Job 3", "Job 2"])
         self.assertEqual(site.get("/api/health").json()["jobs"], 3)
         self.assertIn("job limit of 3 reached", site.log())
-
-    def test_too_few_connections_is_raised_to_four(self):
-        self.assertEqual(self.site(HANDYMAN_MAX_CONNECTIONS="1").get("/api/health", headers=HEALTH).json()["max_connections"], 4)
 
     def test_port_is_the_fallback_for_the_port(self):
         site = self.site(start=False)
@@ -1064,13 +1046,15 @@ class Settings(OwnSiteCase):
 
     def test_several_workers_are_ignored_on_the_file_backend(self):
         site = self.site("file", HANDYMAN_WORKERS="3")
-        health = site.get("/api/health", headers=HEALTH).json()
-        self.assertEqual((health["workers"], health["cache"], health["worker"]), (1, "memory", site.process.pid))
-        self.assertIn("HANDYMAN_WORKERS=3 ignored", site.log())
+        self.assertNotIn("worker", site.get("/api/health").json())   # one worker: nothing to tell apart
+        log = site.log()
+        self.assertIn("HANDYMAN_WORKERS=3 ignored", log)
+        self.assertIn("(worker %d of 1)" % site.process.pid, log)
+        self.assertIn("'memory' cache", log)
 
     def test_a_shared_cache_can_be_chosen_for_one_worker(self):
         site = self.site("sqlite", HANDYMAN_CACHE="sqlite")
-        self.assertEqual(site.get("/api/health", headers=HEALTH).json()["cache"], "sqlite")
+        self.assertIn("from 'sqlite' storage, 'sqlite' cache", site.log())
         job = self.new_job(site)
         like = "/api/jobs/%s/like" % job["id"]
         self.assertTrue(site.post(like, client="fan.test").json()["counted"])
