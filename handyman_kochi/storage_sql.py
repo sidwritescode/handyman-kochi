@@ -1310,45 +1310,69 @@ class DatabaseCache(object):
         value, count = rows[0]
         return json.loads(value) if value is not None else int(count)
 
-    def set(self, key, value, ttl=None):
-        now, k = time.time(), self._key(key)
+    # Writing. Every statement here stands on its own: none is wrapped in a
+    # transaction, which on a database across a network is two more trips
+    # (BEGIN and COMMIT) for each write, and a view or a like makes several
+    # writes. What makes that safe is that the key is the table's primary
+    # key: of several copies of the site inserting the same key at once the
+    # database lets one through and refuses the rest (Refused), and each
+    # statement below is right whichever way that goes. The statements are
+    # the plain ones this table has always been sent (UPDATE, INSERT,
+    # DELETE), so nothing here depends on one database's own way of saying
+    # "insert or update".
 
-        def work(x):
-            x("DELETE FROM {cache} WHERE k = %s", (k,))
-            x("INSERT INTO {cache} (k, v, n, e) VALUES (%s, %s, %s, %s)", self._row(k, value, now, ttl))
-        self.db.run(work)
+    def set(self, key, value, ttl=None):
+        """One statement where the key is there already, two where it is not."""
+        now, k = time.time(), self._key(key)
+        _, v, n, e = self._row(k, value, now, ttl)
+        for _ in range(2):
+            if self.db.write("UPDATE {cache} SET v = %s, n = %s, e = %s WHERE k = %s", (v, n, e, k)):
+                break   # it was there, and now says this
+            try:
+                self.db.write("INSERT INTO {cache} (k, v, n, e) VALUES (%s, %s, %s, %s)", (k, v, n, e))
+                break   # it was not there, and now is
+            except Refused:
+                # It is there after all: another copy made it just now, or it
+                # already said exactly this (some databases count a row as
+                # changed only if it differs). Once more settles either.
+                continue
         self._tidy(now)
 
     def add(self, key, value, ttl=None):
         """Store only if the key is not there. The key is the table's primary
-        key, so of several callers at once the database lets one through."""
+        key, so of several callers at once the database lets one through.
+        One statement where the key is free."""
         now, k = time.time(), self._key(key)
-
-        def work(x):
-            x("DELETE FROM {cache} WHERE k = %s AND e IS NOT NULL AND e <= %s", (k, now))
-            x("INSERT INTO {cache} (k, v, n, e) VALUES (%s, %s, %s, %s)", self._row(k, value, now, ttl))
-        try:
-            self.db.run(work)
-        except Refused:
-            return False
-        self._tidy(now)
-        return True
+        for attempt in (1, 2):
+            try:
+                self.db.write("INSERT INTO {cache} (k, v, n, e) VALUES (%s, %s, %s, %s)", self._row(k, value, now, ttl))
+            except Refused:
+                # Something is there. Only what has run out may be cleared
+                # away, and then the key is free for whoever inserts first.
+                if attempt == 2 or not self.db.write(
+                        "DELETE FROM {cache} WHERE k = %s AND e IS NOT NULL AND e <= %s", (k, now)):
+                    return False
+                continue
+            self._tidy(now)
+            return True
+        return False
 
     def incr(self, key, amount=1, ttl=None):
+        """Two statements: the count is added to and read, or, for a count
+        that is not there yet, looked for and made."""
         now, k = time.time(), self._key(key)
         self._tidy(now)
         for _ in range(3):
             if self.db.write("UPDATE {cache} SET n = n + %s WHERE k = %s AND (e IS NULL OR e > %s)", (amount, k, now)):
                 break
-
-            def work(x):
-                x("DELETE FROM {cache} WHERE k = %s AND e IS NOT NULL AND e <= %s", (k, now))
-                x("INSERT INTO {cache} (k, v, n, e) VALUES (%s, NULL, %s, %s)", (k, amount, None if ttl is None else now + ttl))
             try:
-                self.db.run(work)
+                self.db.write("INSERT INTO {cache} (k, v, n, e) VALUES (%s, NULL, %s, %s)",
+                              (k, amount, None if ttl is None else now + ttl))
                 return amount
             except Refused:
-                continue   # another process made it in between: add to theirs
+                # In the way is a count that has run out, which goes, or one
+                # another copy made in between, which the next turn adds to.
+                self.db.write("DELETE FROM {cache} WHERE k = %s AND e IS NOT NULL AND e <= %s", (k, now))
         rows = self.db.read("SELECT n FROM {cache} WHERE k = %s", (k,))
         return int(rows[0][0]) if rows else amount
 

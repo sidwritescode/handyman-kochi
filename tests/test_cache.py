@@ -397,6 +397,90 @@ class InTheDatabase(Behaviour, TempDirCase):
         other.delete("key")
         self.assertIsNone(self.cache.get("key"))
 
+    def sent(self, work):
+        """The statements the cache sends the database for `work`, by their
+        first word. None may be wrapped in a transaction: across a network
+        that is two more trips (BEGIN and COMMIT) for every write."""
+        db, statements = self.cache.db, []
+        use = db._use
+
+        def watched(work, transaction):
+            self.assertFalse(transaction, "a statement of the cache was wrapped in a transaction")
+
+            def through(execute):
+                def counted(sql, params=()):
+                    statements.append(sql.split()[0])
+                    return execute(sql, params)
+                return work(counted)
+            return use(through, transaction)
+        with mock.patch.object(db, "_use", watched):
+            work()
+        return statements
+
+    def test_a_write_is_one_or_two_statements_and_never_a_transaction(self):
+        cache = self.cache
+        # A value: two statements for a new key (is it there? no: make it), one for a key that is there.
+        self.assertEqual(self.sent(lambda: cache.set("note", {"a": 1}, ttl=60)), ["UPDATE", "INSERT"])
+        self.assertEqual(self.sent(lambda: cache.set("note", {"a": 2}, ttl=60)), ["UPDATE"])
+        self.assertEqual(cache.get("note"), {"a": 2})
+        # Store-if-absent: one statement when the key is free, two when it is taken.
+        self.assertEqual(self.sent(lambda: self.assertTrue(cache.add("code", "browser", ttl=600))), ["INSERT"])
+        self.assertEqual(self.sent(lambda: self.assertFalse(cache.add("code", "other", ttl=600))), ["INSERT", "DELETE"])
+        self.assertEqual(cache.get("code"), "browser")
+        # A counter: looked for and made, then added to and read.
+        self.assertEqual(self.sent(lambda: self.assertEqual(cache.incr("count", ttl=3600), 1)), ["UPDATE", "INSERT"])
+        self.assertEqual(self.sent(lambda: self.assertEqual(cache.incr("count", ttl=3600), 2)), ["UPDATE", "SELECT"])
+        # Reading and deleting were always one.
+        self.assertEqual(self.sent(lambda: cache.get("count")), ["SELECT"])
+        self.assertEqual(self.sent(lambda: cache.delete("count")), ["DELETE"])
+
+    def test_what_has_run_out_is_cleared_out_of_the_way_of_a_new_entry(self):
+        cache = self.cache
+        cache.add("code", "old", ttl=10)
+        cache.incr("count", ttl=10)
+        cache.set("note", "old", ttl=10)
+        self.clock.advance(11)
+        self.assertEqual(self.sent(lambda: self.assertTrue(cache.add("code", "new", ttl=10))), ["INSERT", "DELETE", "INSERT"])
+        self.assertEqual(self.sent(lambda: self.assertEqual(cache.incr("count", 5, ttl=10), 5)),
+                         ["UPDATE", "INSERT", "DELETE", "UPDATE", "INSERT"])
+        cache.set("note", "new", ttl=10)
+        self.assertEqual((cache.get("code"), cache.get("count"), cache.get("note")), ("new", 5, "new"))
+        self.assertEqual(self.held(), 3)
+
+    def test_setting_what_is_already_there_again_keeps_it(self):
+        # Some databases count a row as changed only if it differs, so the
+        # UPDATE of an entry that already says exactly this reports nothing;
+        # the entry must still be there afterwards, and only once.
+        cache = self.cache
+        for _ in range(3):
+            cache.set("same", {"a": 1})
+            cache.set("number", 7)
+        self.assertEqual((cache.get("same"), cache.get("number"), self.held()), ({"a": 1}, 7, 2))
+        real = cache.db.write
+        with mock.patch.object(cache.db, "write", lambda sql, params=(): 0 if sql.startswith("UPDATE") else real(sql, params)):
+            cache.set("same", {"a": 1})   # as such a database would answer
+        self.assertEqual((cache.get("same"), self.held()), ({"a": 1}, 2))
+
+    def test_two_copies_writing_the_same_key_at_once_agree(self):
+        one, other = self.cache, make_cache("database", self.path("data"), self.env)
+        self.addCleanup(other.close)
+        results, counts = [], []
+
+        def race(cache):
+            for number in range(40):
+                results.append(cache.add("lock-%d" % number, id(cache), ttl=60))
+                counts.append(cache.incr("count-%d" % (number % 4), ttl=60))
+                cache.set("note", number, ttl=60)
+        threads = [threading.Thread(target=race, args=(cache,)) for cache in (one, other)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(results.count(True), 40)                       # each lock taken once, by one of the two
+        self.assertEqual([one.get("count-%d" % n) for n in range(4)], [20] * 4)   # no count lost
+        self.assertEqual(sorted(counts), sorted(list(range(1, 21)) * 4))          # and none given out twice
+        self.assertEqual(one.get("note"), 39)
+
     def test_keys_are_stored_as_hashes_of_one_length(self):
         for key in ("a", "A", "a ", "k" * 500, u"\u0d15\u0d4a\u0d1a\u0d4d\u0d1a\u0d3f"):
             self.cache.set(key, key)
