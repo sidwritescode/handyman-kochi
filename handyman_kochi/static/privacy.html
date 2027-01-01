@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy — Handyman Kochi</title>
+  <meta name="description" content="What Handyman Kochi keeps about you, what it never does, and how to have it erased.">
+  <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Handyman Kochi home">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#0b0b0f"/>
+        <path d="M8 21 20 10l12 11" fill="none" stroke="#f5efe3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M14 30v-8m12 8v-8" fill="none" stroke="#f5efe3" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="20" cy="25" r="3.2" fill="#0a84ff"/>
+      </svg>
+      <span class="brand-name">Handyman <em>Kochi</em></span>
+    </a>
+    <div class="topbar-actions">
+      <a class="btn btn-primary" href="/">Back to the board</a>
+    </div>
+  </header>
+
+  <main class="prose">
+    <h1>Privacy</h1>
+    <p class="lede">What Handyman Kochi keeps about you, what it never does, and how to have it erased. Last updated 1 January 2027.</p>
+
+    <p>Handyman Kochi is an open job board for Kochi, run by one person (“the operator” below) as a free service. It is built to need as little about you as it can: reading it needs nothing from you, and there are no cookies, no advertising and no tracking.</p>
+
+    <h2>What you post is public</h2>
+    <p>A job you post shows its title, description, area, budget, the name you gave and <strong>the phone number you gave</strong>, with any photos or voice notes, to everyone who opens the board. (Where the operator requires signing in, the number is shown only to people who have signed in.) A comment shows its text and the name you gave. Anyone can read, copy or share these, and search engines may find them. Post only what you are happy for strangers to see.</p>
+
+    <h2>What your own browser keeps</h2>
+    <p>These stay on your device, in the browser’s storage for this site, and are not cookies:</p>
+    <ul>
+      <li>a random key your browser made for itself the first time you opened the board;</li>
+      <li>the name and phone number you last posted with, to fill in your next post;</li>
+      <li>which jobs you liked or disliked.</li>
+    </ul>
+    <p>Clearing this site’s data in your browser removes all three. If you signed in, signing out removes the name and the number from the device as well.</p>
+
+    <h2>What the board keeps</h2>
+    <ul>
+      <li><strong>Your posts and comments</strong>, as described above.</li>
+      <li><strong>A fingerprint of your browser’s key</strong> with each job you post or, if you post signed in, a random identifier the board made for your account. The fingerprint is a one-way hash: the board never stores the key itself, and shows neither of the two to anyone. It is what lets you, and only you, remove a job or mark it resolved.</li>
+      <li><strong>A count of what you did</strong>, for the list of people: the name you used and how many jobs, comments, likes and dislikes, with when you were first and last active.</li>
+      <li><strong>If you sign in with WhatsApp:</strong> the identifier WhatsApp gives the board for you, your phone number unless you have chosen to hide it from businesses, your WhatsApp name or the name you choose instead, and a fingerprint of each browser you signed in from. Where the operator has given the site a secret key of its own, the first three are stored encrypted with it, so that a copy of the database alone does not show them; otherwise they are stored as they are. The phone number on a job you post is always stored as it is: the board shows it.</li>
+      <li><strong>Limits on how often things can be done</strong> (one like per job per day, so many posts an hour) are kept against your network address (for messages sent to the board’s WhatsApp number, against their sender) only for as long as the limit lasts, a day at most, and cleared out after that. Where the site has a secret key of its own they are kept against a fingerprint of the address or sender made with that key, not against the address or sender itself.</li>
+      <li><strong>A technical log</strong> of requests to the site, used to find faults and kept for a short time. A service that hosts the site for the operator keeps such a log too.</li>
+    </ul>
+
+    <h2>WhatsApp</h2>
+    <p>Reading the board never needs a sign-in. A board that offers signing in asks for it before you post, comment, like or see a poster’s number, unless its operator has turned that off. To sign in you send a short code from your own WhatsApp to the board’s number. WhatsApp, a service of Meta, delivers that message to the board and tells it who sent it; Meta’s own privacy policy covers their part. The board reads the message to find the code, or one of the commands on this page, and does not keep it. A message about anything else is ignored and not kept. The board sends you nothing except a short answer to a message you sent.</p>
+
+    <h2>What the board does not do</h2>
+    <ul>
+      <li>It sets no cookies and uses no analytics, advertising or tracking of any kind.</li>
+      <li>It loads nothing from other companies into the page.</li>
+      <li>It does not sell, rent or pass on what it keeps. The only others involved are WhatsApp, when you sign in, and the hosting and database services the operator uses to run the site, which carry your requests and store the data on the operator’s behalf.</li>
+      <li>It does not send marketing, by WhatsApp or any other way.</li>
+    </ul>
+
+    <h2>How long things are kept</h2>
+    <p>A job stays until you remove it or until the board is full and newer jobs push the oldest off. Comments go with their job. Accounts and activity counts stay until you erase them, or until the board has reached the number it holds: then the account that was signed in to longest ago, and the counts of those who did least, are dropped. A sign-in does not run out by itself: a browser stays signed in until you sign out there, send <code>SIGN OUT</code> on WhatsApp, or erase your account.</p>
+
+    <h2 id="erase">Erasing your information</h2>
+    <p>You can do all of this yourself, at any time, without asking anyone. The steps are also on a page of their own: <a href="/user-data">deleting your data</a>.</p>
+    <ul>
+      <li><strong>One job:</strong> open it and press “Remove”, from the browser you posted it with or while signed in.</li>
+      <li><strong>Everything, from the site:</strong> sign in, open your account (the button with your name) and press “Erase my account and my posts”.</li>
+      <li><strong>Everything, from WhatsApp:</strong> send <code>DELETE MY ACCOUNT</code> to the board’s number, the one you sent your sign-in code to.</li>
+      <li><strong>Sign out everywhere</strong> without erasing anything: send <code>SIGN OUT</code> to the same number.</li>
+    </ul>
+    <p>Erasing removes your account, your number and name, the sign-in on every browser, every job you posted with its photos and voice notes, and the count of what you did. It happens at once and cannot be undone.</p>
+    <p>For developers, “everything, from the site” is one request: <code>DELETE /api/me</code>, sent with the browser’s key in the <code>X-Visitor</code> header. Without an account it erases what that browser posted.</p>
+    <p><strong>Comments are the exception.</strong> A comment is stored with a name (the one on your account if you are signed in, otherwise the one you typed) and nothing that says whose it is, so the board cannot find yours to erase. To have a comment taken down, ask the operator.</p>
+
+    <h2>Children</h2>
+    <p>The board is meant for adults arranging work. Please do not use it if you are under 18.</p>
+
+    <h2>Asking the operator</h2>
+    <p>For anything this page does not let you do yourself, open an issue at <a href="https://github.com/sidwritescode/handyman-kochi/issues" rel="noopener noreferrer">the project’s page on GitHub</a>. Issues there are public, so say which job or comment you mean rather than writing your phone number.</p>
+
+    <h2>Changes</h2>
+    <p>If what the board keeps changes, this page changes with it and the date at the top is updated. The site’s code is public, so anyone can check that it does what this page says. See also the <a href="/tos">terms of service</a>.</p>
+  </main>
+</body>
+</html>

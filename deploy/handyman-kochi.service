@@ -1,0 +1,74 @@
+# This folder is for running the site on a machine of your own. The live
+# site runs on Vercel and uses nothing in it (README, "Running it on a
+# machine of your own").
+[Unit]
+Description=Handyman Kochi job board (port 8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=handyman
+Group=handyman
+WorkingDirectory=/opt/handyman-kochi
+# -E -s: ignore PYTHON* variables and per-user site-packages, so the only code
+# loaded is the standard library and the root-owned files in /opt/handyman-kochi.
+ExecStart=/usr/bin/python3 -E -s -B -u /opt/handyman-kochi/server.py
+Environment=HANDYMAN_PORT=8080
+Environment=HANDYMAN_DATA=/var/lib/handyman-kochi
+Environment=HANDYMAN_STORAGE=file
+# Settings for this particular machine (limits and so on). Created once by
+# install.sh and never overwritten; values here win over the ones above.
+EnvironmentFile=-/etc/handyman-kochi/site.env
+Restart=always
+RestartSec=3
+
+# --- Where it may write: only /var/lib/handyman-kochi -----------------------
+StateDirectory=handyman-kochi
+StateDirectoryMode=0750
+UMask=0027
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/mnt -/media -/srv -/boot
+PrivateTmp=yes
+PrivateDevices=yes
+
+# --- No way to gain privileges ---------------------------------------------
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateUsers=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+
+# --- Kernel and system surfaces --------------------------------------------
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+# --- Network: internet sockets only, and only port 8080 --------------------
+RestrictAddressFamilies=AF_INET AF_INET6
+SocketBindAllow=tcp:8080
+SocketBindDeny=any
+
+# --- It can never hog the machine ------------------------------------------
+CPUQuota=50%
+MemoryMax=256M
+TasksMax=160
+LimitNOFILE=1024
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

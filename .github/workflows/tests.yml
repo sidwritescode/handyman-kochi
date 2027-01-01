@@ -1,0 +1,42 @@
+name: Tests
+
+# The whole test suite, on every push and every pull request.
+# The project and its tests need the standard library only. What is
+# installed is what requirements.txt lists, pinned by version and hash:
+# the optional packages behind the word filter and behind sealed accounts,
+# so that the tests of those run instead of being skipped. (On Python 3.8
+# the second has no version to install, and its tests are skipped there.)
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python-version }}
+    # Not ubuntu-latest: 24.04 is the newest image for which Python 3.8 and
+    # 3.9 are still provided. Those stand for an older machine of one's own
+    # (the Raspberry Pi that used to be the live host ran 3.9); the live
+    # site is on Vercel now, which picks its own Python.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.8", "3.9", "3.14", "3.x"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: The site's Python files compile
+        run: python -m py_compile server.py storage_sql.py handyman_kochi/__init__.py handyman_kochi/__main__.py handyman_kochi/board.py handyman_kochi/cache.py handyman_kochi/server.py handyman_kochi/storage.py handyman_kochi/storage_sql.py handyman_kochi/validation.py handyman_kochi/wsgi.py
+      - name: The optional packages
+        run: python -m pip install --require-hashes -r requirements.txt
+      - name: Tests
+        run: python -m unittest discover -s tests -v

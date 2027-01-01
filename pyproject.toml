@@ -1,0 +1,71 @@
+# Makes the site installable: `pip install .` from a checkout, or
+# `pip install git+https://github.com/sidwritescode/handyman-kochi`.
+# Nobody has to: `python3 server.py` from a checkout needs nothing installed,
+# and a machine set up with deploy/ never uses pip.
+#
+# It is also what a host that builds the site from the repository reads:
+# which Python, what to install, where the application is, and what to run
+# once it has installed it. Vercel is such a host, and the live site is
+# deployed there from this file.
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "handyman-kochi"
+description = "A small open job board for the city of Kochi. Standard library only."
+readme = "README.md"
+requires-python = ">=3.7"
+# The site itself runs on the standard library: from a checkout nothing
+# needs installing. These three are what it uses when asked to, and a host
+# that installs the package and keeps its data in a database needs the
+# first two: the database driver, and the word list behind the word filter.
+# The third is what seals accounts on a site that was given HANDYMAN_SECRET
+# (storage.py): only such a site loads it. Each is the very version
+# requirements.txt names (see there for why that one), so a new release
+# never reaches the live site before someone has looked at it. PyMySQL
+# 1.2.4 needs Python 3.9; older Pythons get 1.1.1, the last release that
+# runs on them. `cryptography` needs Python 3.9.2; an older Python gets
+# none, and cannot seal.
+dependencies = [
+    "PyMySQL==1.2.4; python_version >= '3.9'",
+    "PyMySQL==1.1.1; python_version < '3.9'",
+    "better-profanity==0.6.1",
+    "cryptography==51.0.1; python_full_version >= '3.9.2'",
+]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+# Kept for commands people already have written down. Both are installed anyway now.
+mysql = ["PyMySQL==1.2.4; python_version >= '3.9'", "PyMySQL==1.1.1; python_version < '3.9'"]
+filter = ["better-profanity==0.6.1"]
+
+[project.urls]
+Source = "https://github.com/sidwritescode/handyman-kochi"
+
+[project.scripts]
+handyman-kochi = "handyman_kochi.server:main"
+handyman-kochi-tables = "handyman_kochi.storage_sql:run"
+
+# Where a host that calls the application, rather than letting it listen
+# on a port, finds it. See handyman_kochi/wsgi.py.
+[tool.vercel]
+entrypoint = "handyman_kochi.wsgi:app"
+
+# What Vercel runs once for each deployment, after it has installed the
+# packages above and before the new version is live: the database is given
+# the tables it lacks. See build() in handyman_kochi/wsgi.py for which
+# deployments do, and what becomes of one that cannot. A Build Command
+# typed into the project's settings on Vercel would be run instead of this.
+[tool.vercel.scripts]
+build = "python -m handyman_kochi.wsgi build"
+
+[tool.setuptools]
+packages = ["handyman_kochi"]
+
+[tool.setuptools.dynamic]
+version = { attr = "handyman_kochi.__version__" }
+
+[tool.setuptools.package-data]
+handyman_kochi = ["static/*"]

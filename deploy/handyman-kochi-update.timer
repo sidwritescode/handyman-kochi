@@ -1,0 +1,13 @@
+# This folder is for running the site on a machine of your own. The live
+# site runs on Vercel and uses nothing in it (README, "Running it on a
+# machine of your own").
+[Unit]
+Description=Check GitHub for a new Handyman Kochi version every 30 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=30min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

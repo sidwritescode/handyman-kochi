@@ -1,0 +1,31 @@
+# This folder is for running the site on a machine of your own. The live
+# site runs on Vercel and uses nothing in it (README, "Running it on a
+# machine of your own").
+[Unit]
+Description=Update Handyman Kochi from its GitHub main branch
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/handyman-kochi/update.sh
+TimeoutStartSec=300
+Nice=10
+CPUQuota=50%
+
+# It runs as root (it has to replace root-owned files and restart the site),
+# so it is fenced in: it can write only its own state folder and the app folder.
+StateDirectory=handyman-kochi-update
+ProtectSystem=strict
+ReadWritePaths=/opt/handyman-kochi
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes

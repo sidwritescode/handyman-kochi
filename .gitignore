@@ -1,0 +1,12 @@
+# Jobs and uploads created while running locally
+data/
+
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
+
+# Left behind by `pip install .` and by building the package.
+build/
+dist/
+*.egg-info/

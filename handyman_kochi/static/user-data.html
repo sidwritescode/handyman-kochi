@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Deleting your data — Handyman Kochi</title>
+  <meta name="description" content="How to delete your account and your information from Handyman Kochi, yourself, at any time.">
+  <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Handyman Kochi home">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#0b0b0f"/>
+        <path d="M8 21 20 10l12 11" fill="none" stroke="#f5efe3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M14 30v-8m12 8v-8" fill="none" stroke="#f5efe3" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="20" cy="25" r="3.2" fill="#0a84ff"/>
+      </svg>
+      <span class="brand-name">Handyman <em>Kochi</em></span>
+    </a>
+    <div class="topbar-actions">
+      <a class="btn btn-primary" href="/">Back to the board</a>
+    </div>
+  </header>
+
+  <main class="prose">
+    <h1>Deleting your data</h1>
+    <p class="lede">How to delete your account and your information from Handyman Kochi. You can do it yourself, at any time, and it takes effect at once. Last updated 1 January 2027.</p>
+
+    <h2>Delete everything</h2>
+    <p>Use either of these. Both do the same thing.</p>
+    <ul>
+      <li><strong>From WhatsApp:</strong> send the message <code>DELETE MY ACCOUNT</code> to the board’s WhatsApp number, the one you sent your sign-in code to. The board answers to confirm.</li>
+      <li><strong>From the site:</strong> open <a href="/">the board</a>, sign in, press the button with your name at the top, and press “Erase my account and my posts”.</li>
+    </ul>
+
+    <h2>What is deleted</h2>
+    <ul>
+      <li>your account: the identifier WhatsApp gave the board for you, your phone number and your name;</li>
+      <li>the sign-in on every browser you used;</li>
+      <li>every job you posted, with its photos and voice notes;</li>
+      <li>the count of what you did on the board (the list of people).</li>
+    </ul>
+    <p>It happens immediately and cannot be undone. Nothing is kept aside.</p>
+
+    <h2>What is not deleted, and why</h2>
+    <p><strong>Comments you wrote stay.</strong> A comment is stored with the name typed on it and nothing that says whose it is, so the board cannot find yours. To have a comment taken down, ask the operator (below) and say which job it is on.</p>
+
+    <h2>If you never signed in</h2>
+    <p>Then the board has no account for you. What it holds is the jobs you posted from your browser. Open each one from the browser you posted it with and press “Remove”. Clearing this site’s data in your browser removes what is kept on your device.</p>
+
+    <h2>Smaller steps</h2>
+    <ul>
+      <li><strong>Remove one job:</strong> open it and press “Remove”.</li>
+      <li><strong>Sign out everywhere</strong> without deleting anything: send <code>SIGN OUT</code> to the board’s WhatsApp number.</li>
+    </ul>
+
+    <h2>For developers</h2>
+    <p>Deleting everything from the site is one request: <code>DELETE /api/me</code>, sent with the browser’s key in the <code>X-Visitor</code> header. It answers with what was erased. Without an account it erases what that browser posted.</p>
+
+    <h2>Asking the operator</h2>
+    <p>For anything these steps do not cover, open an issue at <a href="https://github.com/sidwritescode/handyman-kochi/issues" rel="noopener noreferrer">the project’s page on GitHub</a>. Issues there are public, so say which job or comment you mean rather than writing your phone number.</p>
+
+    <p>What the board keeps in the first place is on the <a href="/privacy">privacy page</a>.</p>
+  </main>
+</body>
+</html>

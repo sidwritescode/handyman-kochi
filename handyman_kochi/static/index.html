@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Handyman Kochi — post a job, get it done</title>
+  <meta name="description" content="Kochi's open job board. Post anything that needs fixing, with photos or a voice note, and let a handyman nearby pick it up.">
+  <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Handyman Kochi home">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#0b0b0f"/>
+        <path d="M8 21 20 10l12 11" fill="none" stroke="#f5efe3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M14 30v-8m12 8v-8" fill="none" stroke="#f5efe3" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="20" cy="25" r="3.2" fill="#0a84ff"/>
+      </svg>
+      <span class="brand-name">Handyman <em>Kochi</em></span>
+    </a>
+    <div class="topbar-actions">
+      <button class="btn btn-ghost account" type="button" id="account" hidden>Sign in</button>
+      <button class="btn btn-primary" type="button" data-open-post>Post a job</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-inner">
+        <p class="eyebrow"><span lang="ml">ഹാൻഡിമാൻ കൊച്ചി</span> · Kochi's open job board</p>
+        <h1>Something needs fixing?<br><em>Put it on the board.</em></h1>
+        <p class="lede">A dripping tap in Kaloor, a fan to hang in Kakkanad, a gate to paint in Fort Kochi. Post the job with a photo or a voice note, say where it is and what you can pay, and let a handyman nearby pick it up.</p>
+        <div class="hero-actions">
+          <button class="btn btn-accent btn-lg" type="button" data-open-post>Post a job</button>
+          <a class="btn btn-ghost btn-lg" href="#board-top" id="browse">Browse the jobs</a>
+        </div>
+        <ol class="steps">
+          <li><strong>Describe it</strong> in words, photos or a voice note.</li>
+          <li><strong>Say where, how much and how to reach you</strong>: the area, a budget and a phone number.</li>
+          <li><strong>It's on the board</strong> straight away. <span id="step-sign-in">No password, no OTP.</span></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="toolbar" id="board-top" aria-label="Find and sort jobs">
+      <div class="toolbar-row">
+        <label class="search">
+          <span class="visually-hidden">Search jobs</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="search" type="search" placeholder="Search jobs, areas, names" autocomplete="off">
+        </label>
+        <div class="segmented" id="sorts" role="group" aria-label="Sort jobs by"></div>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Categories"></div>
+    </section>
+
+    <section class="board" id="board" aria-live="polite"></section>
+
+    <section class="people" id="people" aria-live="polite" hidden>
+      <h2>Most active</h2>
+      <p class="hint">People who post, comment and vote the most. Views of their posts count a little too.</p>
+      <p class="people-you" id="people-you" hidden></p>
+      <ol class="people-list" id="people-list"></ol>
+      <p class="hint" id="people-empty" hidden></p>
+    </section>
+
+    <section class="empty" id="empty" hidden>
+      <div class="empty-art" aria-hidden="true">🧰</div>
+      <h2 id="empty-title">The board is empty</h2>
+      <p id="empty-text">Be the first to post a job.</p>
+      <button class="btn btn-primary" type="button" data-open-post>Post a job</button>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p><strong>Handyman Kochi</strong> is an open board. Anything posted here, including contact details, can be seen by everyone who visits, and stays until its poster removes it or newer posts push it off. Agree on the work and the price directly with each other.</p>
+    <p><a href="/privacy">Privacy: what the board keeps about you, and how to erase it</a> · <a href="/tos">Terms of service</a> · <a href="/user-data">Delete your data</a></p>
+    <p class="credits" id="credits" hidden></p>
+  </footer>
+
+  <button class="fab" type="button" data-open-post aria-label="Post a job">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <span>Post a job</span>
+  </button>
+
+  <dialog class="sheet" id="post-dialog" aria-labelledby="post-title">
+    <form id="post-form" novalidate>
+      <header class="sheet-head">
+        <h2 id="post-title">Post a job</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+
+      <div class="sheet-body">
+        <label class="field">
+          <span class="label">What needs doing?</span>
+          <input name="title" type="text" maxlength="120" required placeholder="Kitchen tap is leaking" autocomplete="off">
+        </label>
+
+        <label class="field">
+          <span class="label">Details</span>
+          <textarea name="description" rows="4" maxlength="4000" required placeholder="What's wrong, when you're free, anything a handyman should know before coming."></textarea>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="label">Type of work</span>
+            <select name="category" id="category"></select>
+          </label>
+          <label class="field">
+            <span class="label">Area</span>
+            <input name="area" type="text" maxlength="80" list="areas" required placeholder="Kaloor" autocomplete="off">
+          </label>
+        </div>
+
+        <fieldset class="field attach">
+          <legend class="label">Photos and voice <small id="attach-limit">optional, up to 6</small></legend>
+          <div class="attach-actions">
+            <button class="btn btn-soft" type="button" id="add-photos">📷 Add photos</button>
+            <button class="btn btn-soft" type="button" id="add-audio">🎵 Add audio</button>
+            <button class="btn btn-soft" type="button" id="record" hidden>🎙️ Record voice note</button>
+          </div>
+          <p class="hint" id="attach-hint">On a phone, “Add audio” lets you record a voice note.</p>
+          <ul class="attach-list" id="attach-list"></ul>
+          <input id="photo-input" type="file" accept="image/*" multiple hidden>
+          <input id="audio-input" type="file" accept="audio/*" hidden>
+        </fieldset>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="label">Budget</span>
+            <span class="money">
+              <span aria-hidden="true">₹</span>
+              <input name="budget" type="number" inputmode="numeric" min="1" max="10000000" step="1" required placeholder="1500">
+            </span>
+          </label>
+          <label class="field">
+            <span class="label">Your name <small id="name-note">optional</small></span>
+            <input name="contact_name" type="text" maxlength="80" placeholder="Leave empty and we'll give you one" autocomplete="name">
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="label">How to reach you</span>
+          <input name="contact" type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required placeholder="10-digit phone number" autocomplete="off">
+          <span class="hint" id="contact-hint">Needed, so someone can get in touch about the job: a phone number, its 10 digits only, without +91 or spaces. Shown publicly on your card. Your name and this are remembered on this device for your next post; change them any time.</span>
+        </label>
+
+        <p class="hint permanent">A post can't be edited once it's up. You can remove it later, but only you: if you post signed in, from wherever you are signed in; otherwise only from this browser on this device. Older posts drop off as new ones arrive.</p>
+
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+      </div>
+
+      <footer class="sheet-foot">
+        <button class="btn btn-ghost-dark" type="button" data-close>Cancel</button>
+        <button class="btn btn-accent" type="submit" id="submit">Put it on the board</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="sheet sheet-small" id="account-dialog" aria-labelledby="account-title">
+    <div class="sheet-wrap">
+      <header class="sheet-head">
+        <h2 id="account-title">Sign in</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body" id="account-body" aria-live="polite"></div>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="job-dialog" aria-labelledby="job-heading">
+    <div class="sheet-wrap">
+      <header class="sheet-head">
+        <span class="sheet-kicker">On the board</span>
+        <button class="icon-btn" type="button" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body" id="job-scroll">
+        <div id="job-body"></div>
+        <section class="comments" aria-label="Comments">
+          <h3>Comments <span class="n" data-count="comment_count">0</span></h3>
+          <ul class="comment-list" id="comment-list"></ul>
+          <p class="hint" id="comment-empty"></p>
+          <form class="comment-form" id="comment-form" novalidate>
+            <label class="field">
+              <span class="visually-hidden">Your comment</span>
+              <textarea name="text" rows="2" maxlength="500" placeholder="Ask a question, or say you can do the job"></textarea>
+            </label>
+            <div class="comment-row">
+              <label class="field">
+                <span class="visually-hidden">Your name</span>
+                <input name="name" type="text" maxlength="80" placeholder="Your name (optional)" autocomplete="name">
+              </label>
+              <button class="btn btn-primary" type="submit" id="comment-submit">Comment</button>
+            </div>
+            <p class="form-error" id="comment-error" role="alert" hidden></p>
+            <p class="hint">Comments are public and, like posts, can't be removed.</p>
+          </form>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Photo">
+    <button class="icon-btn lightbox-close" type="button" data-close aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <button class="icon-btn lightbox-nav prev" type="button" id="lightbox-prev" aria-label="Previous photo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <img id="lightbox-img" alt="">
+    <button class="icon-btn lightbox-nav next" type="button" id="lightbox-next" aria-label="Next photo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </dialog>
+
+  <datalist id="areas">
+    <option value="Aluva"></option><option value="Cheranalloor"></option><option value="Edappally"></option>
+    <option value="Ernakulam South"></option><option value="Ernakulam North"></option><option value="Fort Kochi"></option>
+    <option value="Kadavanthra"></option><option value="Kakkanad"></option><option value="Kalamassery"></option>
+    <option value="Kaloor"></option><option value="Marine Drive"></option><option value="Maradu"></option>
+    <option value="Mattancherry"></option><option value="Palarivattom"></option><option value="Panampilly Nagar"></option>
+    <option value="Thevara"></option><option value="Thoppumpady"></option><option value="Thrippunithura"></option>
+    <option value="Vyttila"></option><option value="Vypin"></option><option value="Willingdon Island"></option>
+  </datalist>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
