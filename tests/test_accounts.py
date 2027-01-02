@@ -23,7 +23,7 @@ from helpers import ANU, ANU_PHONE, ANU_WA, BEN, CAT, NUMBER, AccountCase, OwnSi
 
 from handyman_kochi.board import CODE_LETTERS, CONTACT_HELP, Settings, clean_contact, given_name, visitor_id
 from handyman_kochi.cache import MemoryCache, SqliteCache
-from handyman_kochi.storage import CachedUserStorage, StorageError
+from handyman_kochi.storage import CachedUserStorage, StorageError, sign_in_idle_seconds
 
 BEN_WA, BEN_PHONE = "IN.2222", "919847054321"
 DEE = "dee-" + "D" * 28            # one more browser
@@ -554,6 +554,118 @@ class ErasingEverything(object):
         post(board, "Fan", visitor=BEN)
         self.assertEqual(board.erase_me(ANU, "c"), {"erased": True, "account": False, "jobs": 1})
         self.assertEqual(self.titles(board), ["Fan"])
+
+
+def left_alone(board, visitor, seconds, in_memory_only=False):
+    """As if this signed-in browser last used the board `seconds` ago."""
+    users, browser = board.users, visitor_id(visitor)
+    with users.lock:
+        session = dict(users.sessions[browser], used=int(time.time() - seconds))
+        users.sessions[browser] = session
+    if not in_memory_only:
+        users.backend.save([], [session])
+
+
+def last_use_kept(board, visitor):
+    return dict((session["browser"], session) for session in board.users.backend.load()[1])[visitor_id(visitor)].get("used")
+
+
+@on_each_backend()
+class ASignInLeftUnusedLapses(object):
+    """A browser that has not used the board for an hour is signed out, as
+    if it had signed out itself: a phone or a computer someone else picks
+    up is not signed in for ever. The owner asked for the hour (January 2027)."""
+
+    def test_an_hour_is_the_limit_and_the_host_can_say_otherwise(self):
+        self.assertEqual(CachedUserStorage.IDLE_SECONDS, 3600)
+        for said, seconds in ((None, 3600), ("", 3600), ("60", 3600), ("5", 300), (" 0.5 ", 30), ("0", 0), ("never", 3600), ("-3", 0)):
+            env = {} if said is None else {"HANDYMAN_SIGN_IN_IDLE_MINUTES": said}
+            self.assertEqual(sign_in_idle_seconds(env), seconds, said)
+        self.assertEqual(self.board().users.idle_seconds, 3600)
+        self.assertEqual(self.board(data_dir=self.path("other"), env={"HANDYMAN_SIGN_IN_IDLE_MINUTES": "5"}).users.idle_seconds, 300)
+
+    def test_used_within_the_hour_it_stands_and_left_longer_it_is_signed_out(self):
+        board = self.board(require_sign_in=True)
+        sign_in(board, ANU)
+        job = post(board, "Tap", visitor=ANU)
+        left_alone(board, ANU, 59 * 60)
+        self.assertTrue(board.me(ANU)["signed_in"])
+        left_alone(board, ANU, 61 * 60)
+        self.assertEqual(board.me(ANU), {"sign_in": True, "signed_in": False, "sign_in_required": True})
+        self.assertEqual(self.refused(401, board.create_job, a_post("Fan"), "c", ANU), "Please sign in to post a job.")
+        self.assertTrue(board.list_jobs(ANU)[0].get("contact_hidden"))          # numbers are for the signed in
+        # Signed out, not forgotten: the session is kept, so what they posted is theirs once they are back.
+        kept = dict((s["browser"], s) for s in board.users.backend.load()[1])[visitor_id(ANU)]
+        self.assertEqual((kept["active"], kept["user_id"]), (0, board.users.person(visitor_id(ANU))))
+        self.assertEqual(self.refused(403, board.remove_job, job["id"], ANU)[:4], "Only")
+        sign_in(board, ANU)
+        self.assertEqual((board.me(ANU)["signed_in"], mine(board, ANU)), (True, ["Tap"]))
+        board.remove_job(job["id"], ANU)
+
+    def test_using_the_board_keeps_it_and_is_written_down_only_now_and_then(self):
+        board = self.board()
+        sign_in(board, ANU)
+        saves = []
+        save = board.users.backend.save
+        with mock.patch.object(board.users.backend, "save", lambda users=(), sessions=(): saves.append(1) or save(users, sessions)):
+            for _ in range(5):
+                board.me(ANU)
+                board.list_jobs(ANU)
+            self.assertEqual(saves, [])                       # just signed in: nothing to write for a while
+            left_alone(board, ANU, 50 * 60)
+            saves[:] = []
+            for _ in range(5):
+                self.assertTrue(board.me(ANU)["signed_in"])
+                board.list_jobs(ANU)
+            self.assertEqual(saves, [1])                      # noted once, and that is enough for minutes
+        self.assertLess(time.time() - last_use_kept(board, ANU), 5)
+        self.assertLessEqual(board.users.noted_every, 300)
+
+    def test_a_copy_of_the_site_does_not_sign_out_someone_another_copy_has_just_served(self):
+        shared = MemoryCache()
+        one = self.board(cache=shared)
+        sign_in(one, ANU)
+        other = self.board(cache=shared)
+        self.assertTrue(other.me(ANU)["signed_in"])
+        # The other copy last read the sessions long ago; meanwhile this one has kept serving and noting.
+        left_alone(other, ANU, 2 * 3600, in_memory_only=True)
+        self.assertTrue(other.me(ANU)["signed_in"])
+        self.assertTrue(one.me(ANU)["signed_in"])
+        # Left alone by every copy, it lapses on whichever is asked first, and for all of them.
+        left_alone(one, ANU, 2 * 3600)
+        left_alone(other, ANU, 2 * 3600, in_memory_only=True)
+        self.assertFalse(other.me(ANU)["signed_in"])
+        self.assertFalse(one.me(ANU)["signed_in"])
+
+    def test_a_sign_in_from_before_its_use_was_kept_counts_from_when_it_was_made(self):
+        board = self.board()
+        sign_in(board, ANU)
+        browser = visitor_id(ANU)
+        with board.users.lock:
+            old = dict(board.users.sessions[browser], created=int(time.time()) - 7200)
+            old.pop("used")
+            board.users.sessions[browser] = old
+        board.users.backend.save([], [dict(old, used=0)])
+        self.assertFalse(board.me(ANU)["signed_in"])
+
+    def test_where_nothing_says_when_it_was_used_or_the_host_says_never_it_stays(self):
+        never = self.board(env={"HANDYMAN_SIGN_IN_IDLE_MINUTES": "0"})
+        sign_in(never, ANU)
+        left_alone(never, ANU, 30 * 86400)
+        self.assertTrue(never.me(ANU)["signed_in"])
+        board = self.board(data_dir=self.path("other"))
+        sign_in(board, BEN, wa=BEN_WA, phone=BEN_PHONE, name="Ben")
+        left_alone(board, BEN, 30 * 86400)
+        with mock.patch.object(board.users.backend, "uses_kept", lambda: False):   # a database create-tables has yet to bring up to date
+            self.assertTrue(board.me(BEN)["signed_in"])
+        self.assertFalse(board.me(BEN)["signed_in"])
+
+    def test_the_page_notices_and_asks_again(self):
+        with open(os.path.join(helpers.ROOT, helpers.PACKAGE, "static", "app.js"), encoding="utf-8") as page:
+            script = page.read()
+        calls = script[script.index("async function api(path, options)"):script.index("// ---------- signing in ----------")]
+        self.assertIn("response.status === 401 && account.signedIn", calls)   # told "please sign in" while it thought it was
+        self.assertIn("loadAccount()", calls)
 
 
 @on_each_backend()

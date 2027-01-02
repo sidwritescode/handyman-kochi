@@ -86,6 +86,8 @@ ADDED_COLUMNS = (
     ("meta", "resolved", "BIGINT NOT NULL DEFAULT 0"),      # when its poster marked it resolved
     # An account's WhatsApp id, number and name, sealed: only on a site that was given a secret (Seals in storage.py)
     ("users", "sealed", "VARCHAR(%d) NOT NULL DEFAULT ''" % SEALED_MOST),
+    # When a signed-in browser last used the board: a sign-in left unused too long is signed out (storage.py)
+    ("sessions", "used", "BIGINT NOT NULL DEFAULT 0"),
 )
 # Tables added after the first four. The site runs without them, with what
 # needs them switched off, until create-tables has made them.
@@ -360,7 +362,8 @@ def schema(dialect, tables):
   browser    VARCHAR(64)  NOT NULL PRIMARY KEY,
   user_id    VARCHAR(64)  NOT NULL,
   active     INT          NOT NULL DEFAULT 1,
-  created    BIGINT       NOT NULL DEFAULT 0
+  created    BIGINT       NOT NULL DEFAULT 0,
+  used       BIGINT       NOT NULL DEFAULT 0
 ){options}""",
         """CREATE TABLE IF NOT EXISTS {cache} (
   k          VARCHAR(64)  NOT NULL PRIMARY KEY,
@@ -1136,7 +1139,7 @@ class SqlUserStorage(UserStorage):
     LOOK_AGAIN_SECONDS = 60
     USER_FIELDS = ("id", "wa", "phone", "name", "created", "last_seen")
     SESSION_FIELDS = ("browser", "user_id", "active", "created")
-    NUMBERS = ("created", "last_seen", "active")
+    NUMBERS = ("created", "last_seen", "active", "used")
     WIDEST = {"sealed": SEALED_MOST}   # every other text column holds 255 characters at most
 
     def __init__(self, db):
@@ -1165,6 +1168,16 @@ class SqlUserStorage(UserStorage):
     def _user_fields(self):
         return self.USER_FIELDS + (("sealed",) if self.seals_kept() else ())
 
+    def uses_kept(self):
+        """The column for when a session was last used came after the table,
+        like the one for a user's seal."""
+        if not self.db.has("sessions", "used"):
+            self.db.look_again()
+        return self.db.has("sessions", "used")
+
+    def _session_fields(self):
+        return self.SESSION_FIELDS + (("used",) if self.uses_kept() else ())
+
     def _rows(self, x, table, fields):
         rows = x("SELECT " + ", ".join(fields) + " FROM {" + table + "}").fetchall()
         return [dict((field, int(row[i] or 0) if field in self.NUMBERS else str(row[i] or ""))
@@ -1173,13 +1186,16 @@ class SqlUserStorage(UserStorage):
     def load(self):
         if not self.ready():
             return [], []
-        fields = self._user_fields()
+        fields, session_fields = self._user_fields(), self._session_fields()
         # Reading only: no transaction is needed, and each statement sees the latest.
         users, sessions = self.db.ask(lambda x: (self._rows(x, "users", fields),
-                                                 self._rows(x, "sessions", self.SESSION_FIELDS)))
+                                                 self._rows(x, "sessions", session_fields)))
         for user in users:
             if not user.get("sealed"):
                 user.pop("sealed", None)   # nothing sealed: the user as it always was
+        for session in sessions:
+            if not session.get("used"):
+                session.pop("used", None)  # from before its use was kept: the session as it always was
         return users, sessions
 
     def _store(self, x, table, fields, record):
@@ -1199,13 +1215,13 @@ class SqlUserStorage(UserStorage):
         if not self.ready():
             raise StorageError("the database has no tables for accounts yet")
 
-        fields = self._user_fields()
+        fields, session_fields = self._user_fields(), self._session_fields()
 
         def work(x):
             for user in users:
                 self._store(x, "users", fields, user)
             for session in sessions:
-                self._store(x, "sessions", self.SESSION_FIELDS, session)
+                self._store(x, "sessions", session_fields, session)
         self.db.run(work)
 
     def replace_users(self, changes):

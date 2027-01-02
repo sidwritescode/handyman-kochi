@@ -320,8 +320,8 @@ CREATE TABLE handyman_users (
   id VARCHAR(64) NOT NULL PRIMARY KEY, wa VARCHAR(64) NOT NULL DEFAULT '', phone VARCHAR(32) NOT NULL DEFAULT '',
   name VARCHAR(255) NOT NULL DEFAULT '', created BIGINT NOT NULL DEFAULT 0, last_seen BIGINT NOT NULL DEFAULT 0);
 INSERT INTO handyman_users VALUES ('%s', 'IN.1111', '919847012345', 'Anu Varghese', 1790000000, 1790000500);
-INSERT INTO handyman_sessions VALUES ('%s', '%s', 1, 1790000000);
-""" % ("a" * 64, visitor_id(ANU), "a" * 64)
+INSERT INTO handyman_sessions (browser, user_id, active, created, used) VALUES ('%s', '%s', 1, 1790000000, %d);
+""" % ("a" * 64, visitor_id(ANU), "a" * 64, time.time())   # used just now: a sign-in left unused for an hour is signed out
 KEPT_UNDER = "made-up-for-these-tests-" + "k" * 24
 WITH = {"HANDYMAN_SECRET": KEPT_UNDER}
 SEALED_ON = {"on": True, "waiting": 0, "unreadable": 0}

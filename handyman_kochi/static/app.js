@@ -140,6 +140,10 @@
       data = await response.json();
     } catch (err) { /* handled below */ }
     if (!response.ok) {
+      // Told to sign in while the page thought it was signed in: the sign-in
+      // has lapsed (it does after an hour without use) or was ended from
+      // WhatsApp. Ask the board who this is now, so the page shows it.
+      if (response.status === 401 && account.signedIn) loadAccount();
       throw new Error((data && data.error) || `Something went wrong (${response.status}).`);
     }
     return data;
@@ -285,7 +289,7 @@
           : 'Signed in with WhatsApp. Your posts and “My jobs” follow you to any phone or computer where you sign in.' }),
         el('div', { class: 'sign-in-go' },
           el('button', { class: 'btn btn-soft', type: 'button', text: 'Sign out of this browser', onclick: signOut })),
-        el('p', { class: 'hint', text: 'To sign out everywhere at once, send SIGN OUT to the board on WhatsApp.' }),
+        el('p', { class: 'hint', text: 'You are signed out automatically after an hour without using the board. To sign out everywhere at once, send SIGN OUT to the board on WhatsApp.' }),
         el('div', { class: 'sign-in-go' },
           el('button', { class: 'btn btn-soft btn-erase', type: 'button', text: 'Erase my account and my posts', onclick: eraseMe })),
         el('p', { class: 'hint' }, 'This removes your number, your name, the sign-in on every browser and every job you posted. It cannot be undone. ',
@@ -1560,6 +1564,10 @@
     accountDialog.addEventListener('close', () => { pauseWaiting(); signInReason = ''; });
     // Coming back from WhatsApp: look at once instead of at the next tick.
     document.addEventListener('visibilitychange', checkSignIn);
+    // Coming back to the page after a while: the sign-in may have lapsed meanwhile.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && account.signedIn) loadAccount();
+    });
     window.addEventListener('hashchange', openLinkedJob);
     // A wider or narrower window can fit a different number of columns.
     let resizing = 0;

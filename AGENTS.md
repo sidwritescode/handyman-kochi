@@ -247,7 +247,13 @@ pages still open in people's browsers. So:
   A job posted signed in carries the account's id as `owner`; jobs a
   browser posted before signing in keep that browser's id and count as the
   account's because the session is kept, also after signing out. So never
-  delete a session to sign someone out, and never rewrite `owner`. The
+  delete a session to sign someone out, and never rewrite `owner`. A
+  sign-in not used for an hour is signed out (the owner asked for the
+  hour in January 2027; `HANDYMAN_SIGN_IN_IDLE_MINUTES`, `0` for never):
+  that too only sets the session inactive. When a browser was last here is
+  written at most every few minutes and is not announced to the other
+  copies, so a copy reads the sessions afresh before it signs anyone out
+  for it; keep both halves of that if you touch it. The
   board must run unchanged with no number configured, with no accounts
   storage, and on a database that lacks the two tables: nobody can sign in
   then, and nothing else differs. A board people can sign in to asks for

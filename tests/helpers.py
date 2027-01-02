@@ -39,7 +39,7 @@ from handyman_kochi.board import Board, BoardError, Settings   # noqa: E402
 from handyman_kochi.cache import MemoryCache   # noqa: E402
 from handyman_kochi.storage import (CacheThrottle, CachedProfileStorage, CachedUserStorage, FileProfileStorage, FileUserStorage,   # noqa: E402
                      JobStorage, MediaFiles, Seals, make_throttle, make_users,
-                     MediaInUse, make_profiles, make_storage, seal_cipher)
+                     MediaInUse, make_profiles, make_storage, seal_cipher, sign_in_idle_seconds)
 
 # For tests of the word filter. Its package is optional, and without it there is nothing to test.
 needs_word_filter = unittest.skipUnless(
@@ -276,7 +276,7 @@ class AccountCase(BoardCase):
         elif self.KIND == "minimal":
             users = CachedUserStorage(FileUserStorage(os.path.join(data_dir, "users.json")), cache=cache,
                                       keep=settings.max_users, browsers_each=settings.browsers_per_user,
-                                      seals=Seals.from_env(env))
+                                      seals=Seals.from_env(env), idle_seconds=sign_in_idle_seconds(env))
         else:
             users = make_users(self.KIND, data_dir, env=env, jobs=jobs, cache=cache,
                                keep=settings.max_users, browsers_each=settings.browsers_per_user)

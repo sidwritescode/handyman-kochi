@@ -1735,6 +1735,11 @@ class UserStorage(object):
       user_id    str   whose it is
       active     int   1 while signed in there, 0 once signed out
       created    int   unix seconds
+      used       int   unix seconds when that browser last used the board
+                       signed in, to within a few minutes. A sign-in that
+                       goes unused for longer than the site allows is signed
+                       out (CachedUserStorage). 0 or absent on one made
+                       before this was kept: then `created` stands in.
 
     A signed-out session is kept, because what that browser posted before it
     signed in stays its user's. The board works without any of this: nobody
@@ -1760,6 +1765,12 @@ class UserStorage(object):
     def seals_kept(self):
         """Whether a user's `sealed` text is kept at the moment (a database
         may lack the column for it)."""
+        return True
+
+    def uses_kept(self):
+        """Whether a session's `used` time is kept at the moment (a database
+        may lack the column for it). Where it is not, no sign-in lapses:
+        there is nothing to tell an unused one by."""
         return True
 
     def replace_users(self, changes):
@@ -1891,10 +1902,15 @@ class CachedUserStorage(object):
     CHECK_SECONDS = 1.0
     VERSION_KEY = "users:version"
     SEAL_AT_ONCE = 50   # users brought to the form the settings ask for, each time all are read
+    IDLE_SECONDS = 3600   # a sign-in not used for this long is signed out; the owner asked for an hour (January 2027)
+    NOTED_EVERY = 300     # how often, at most, a browser's use of the board is written down
 
-    def __init__(self, backend, cache=None, keep=5000, browsers_each=8, refresh_seconds=60, seals=None):
+    def __init__(self, backend, cache=None, keep=5000, browsers_each=8, refresh_seconds=60, seals=None, idle_seconds=None):
         self.backend = backend
         self.cache = cache
+        # 0 means a sign-in never lapses, as it was before there was a limit.
+        self.idle_seconds = max(0, int(self.IDLE_SECONDS if idle_seconds is None else idle_seconds))
+        self.noted_every = min(self.NOTED_EVERY, max(1, self.idle_seconds // 12)) if self.idle_seconds else 0
         self.seals = seals or Seals()   # with no secret: everything kept as it always was
         self.shut = {}        # id -> the seal of a user this site cannot open
         self.waiting = set()  # ids of users not yet kept the way the settings ask
@@ -2107,7 +2123,70 @@ class CachedUserStorage(object):
             if not session or not int(session.get("active") or 0):
                 return None
             user = self.users.get(session["user_id"])
-            return dict(session, user=dict(user)) if user else None
+            found = dict(session, user=dict(user)) if user else None
+        if found is None or not self._still_in_use(browser, found):
+            return None
+        return found
+
+    # ---- a sign-in that is not used lapses -------------------------------------
+    #
+    # A browser that stays signed in for ever is a risk on a phone or a
+    # computer that someone else picks up. So a sign-in counts as in use only
+    # while the browser keeps coming back: one that has not asked the board
+    # anything for idle_seconds is signed out, exactly as if it had signed
+    # out itself (the session is kept, so what it posted stays its
+    # account's, and is theirs to manage again once they sign back in).
+    #
+    # When a browser last used the board is written down at most every
+    # noted_every seconds, so that reading the board signed in costs the
+    # database nothing most of the time. Another copy of the site may have
+    # seen the browser since this one last read the sessions, so before
+    # anyone is signed out for not having been here, the sessions are read
+    # again. No copy signs out someone another copy has just served.
+
+    @staticmethod
+    def _last_use(session):
+        return int(session.get("used") or 0) or int(session.get("created") or 0)
+
+    def _still_in_use(self, browser, session):
+        """Whether this signed-in browser's sign-in still stands; notes that
+        it was here just now. Signs it out if it has gone unused too long."""
+        if not self.idle_seconds or not self.backend.uses_kept():
+            return True
+        now = time.time()
+        last = self._last_use(session)
+        if now - last > self.idle_seconds:
+            self._load()   # everything read again: another copy of the site notes a use without telling the rest
+            with self.lock:
+                current = self.sessions.get(browser)
+                active = bool(current) and bool(int(current.get("active") or 0))
+                last = self._last_use(current) if active else 0
+            if not active:
+                return False
+            if now - last > self.idle_seconds:
+                try:
+                    self._sign_out([browser])
+                except StorageError as exc:   # not written down, and still not let in: the next try signs it out
+                    sys.stderr.write("a sign-in that ran out could not be noted as signed out: %s\n" % exc)
+                return False
+        if now - last >= self.noted_every:
+            self._note_use(browser, int(now))
+        return True
+
+    def _note_use(self, browser, when):
+        """Write down that this browser used the board. Never a reason for
+        what it asked to fail, and nothing other copies need telling of at
+        once: they read it when they next read the sessions."""
+        with self.lock:
+            current = self.sessions.get(browser)
+            if not current or not int(current.get("active") or 0):
+                return
+            noted = dict(current, used=when)
+            self.sessions[browser] = noted   # first, so that a failure is not tried again with every request
+        try:
+            self.backend.save([], [noted])
+        except StorageError as exc:
+            sys.stderr.write("the use of a sign-in was not noted: %s\n" % exc)
 
     def browsers_of(self, user_id):
         """Every browser this user ever signed in from, signed out or not."""
@@ -2171,7 +2250,7 @@ class CachedUserStorage(object):
             user.update(wa=wa or user.get("wa") or "", phone=phone or user.get("phone") or "",
                         name=user.get("name") or name or "", last_seen=int(when))
             before = self.sessions.get(browser) or {}
-            session = {"browser": browser, "user_id": user["id"], "active": 1,
+            session = {"browser": browser, "user_id": user["id"], "active": 1, "used": int(time.time()),
                        "created": int(before.get("created") or when) if before.get("user_id") == user["id"] else int(when)}
         self._save(user, [session])
         with self.lock:
@@ -2275,7 +2354,18 @@ def make_users(kind, data_dir, env=None, jobs=None, cache=None, keep=5000, brows
         raise SystemExit("Unknown HANDYMAN_STORAGE %r. Available: file, mysql, sqlite" % kind)
     return CachedUserStorage(backend, cache=cache, keep=keep, browsers_each=browsers_each,
                              refresh_seconds=float(env.get("HANDYMAN_CACHE_REFRESH_SECONDS", "60")),
-                             seals=Seals.from_env(env))
+                             seals=Seals.from_env(env), idle_seconds=sign_in_idle_seconds(env))
+
+
+def sign_in_idle_seconds(env):
+    """How long a sign-in may go unused before it is signed out, from
+    HANDYMAN_SIGN_IN_IDLE_MINUTES: an hour unless the host says otherwise,
+    0 for never. Something that is not a number counts as not said."""
+    try:
+        minutes = float(str(env.get("HANDYMAN_SIGN_IN_IDLE_MINUTES", "")).strip() or CachedUserStorage.IDLE_SECONDS / 60.0)
+    except ValueError:
+        minutes = CachedUserStorage.IDLE_SECONDS / 60.0
+    return max(0, int(minutes * 60))
 
 
 def make_job_storage(kind, data_dir):

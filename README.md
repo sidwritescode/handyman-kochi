@@ -197,6 +197,7 @@ None of them belongs in this repository.
 | `HANDYMAN_TRUST_PROXY` | off | `1` behind a proxy on another machine that reports the visitor's address itself |
 | `HANDYMAN_WHATSAPP_NUMBER` | none | The WhatsApp number people message to sign in; see "Signing in with WhatsApp" |
 | `HANDYMAN_REQUIRE_SIGN_IN` | on | `0` to let people post, comment, like and see a poster's number without signing in. Only matters on a board with a WhatsApp number; see "Requiring a sign-in" |
+| `HANDYMAN_SIGN_IN_IDLE_MINUTES` | 60 | How long a sign-in may go unused before the browser is signed out. `0` for never; see "Signing in with WhatsApp" |
 | `HANDYMAN_WHATSAPP_APP_SECRET` | none | Proves a delivery really is from WhatsApp |
 | `HANDYMAN_WHATSAPP_VERIFY_TOKEN` | none | Typed once more where the webhook is set up at Meta |
 | `HANDYMAN_WHATSAPP_TOKEN`, `HANDYMAN_WHATSAPP_PHONE_ID` | none | Optional: lets the board answer on WhatsApp |
@@ -333,8 +334,19 @@ longer is forgets the name and number its account put on the device (the
 page does, `forgetAccountHere` in `app.js`), so the next person to use the
 device does not find them filled in; its own key stays.
 
-A sign-in does not run out by itself: a browser stays signed in until it
-signs out, `SIGN OUT` is sent, or the account is erased. On a board that
+A sign-in left unused runs out: a browser that has not asked the board
+anything for an hour is signed out, exactly as if it had signed out itself
+(`CachedUserStorage._still_in_use` in `storage.py`). A phone or a computer
+someone else picks up is then not signed in for ever. Using the board
+keeps the sign-in: when a browser was last here is written down every few
+minutes at most, so reading signed in costs the database nothing most of
+the time, and a copy of the site reads the sessions afresh before it signs
+anyone out, so one copy never ends a sign-in another has just served. The
+session is kept, as after any sign-out, so what the person posted is
+theirs to manage again once they sign back in. The hour is
+`HANDYMAN_SIGN_IN_IDLE_MINUTES` (default 60; `0` for a sign-in that never
+runs out, as it was until January 2027). A sign-in also ends when the
+browser signs out, `SIGN OUT` is sent, or the account is erased. On a board that
 was given a secret of its own the three things that say who someone is
 (the id from WhatsApp, the number, the name) are kept sealed; see "A
 secret of the site's own".
@@ -460,7 +472,7 @@ a person is in this table.
 | The browser's key | On the visitor's device, in the browser's storage for the site (`localStorage`, under `handyman-kochi:me`); sent with every request as `X-Visitor` | As it is: 32 hex digits, 128 random bits | That browser's data for the site is cleared |
 | The name and number last posted with (signed in: the account's), a mark that this browser is signed in, and which jobs were liked | The same place (`handyman-kochi:me`, `handyman-kochi:votes`) | As they are | The same. Signing out, being signed out from WhatsApp, and erasing one's account from the site empty the name and number too |
 | A fingerprint of the key | With each job (`owner`), each session and each count of activity | SHA-256 of the key | The job, session or count goes |
-| A session: which browser is which account | `sessions`: the fingerprint, the account's id, whether signed in, when | As it is | The account is erased, or a ninth browser of the same account pushes the oldest out. Signing out only marks it |
+| A session: which browser is which account | `sessions`: the fingerprint, the account's id, whether signed in, when it was made and when that browser last used the board signed in | As it is | The account is erased, or a ninth browser of the same account pushes the oldest out. Signing out only marks it, and so does an hour without use |
 | An account | `users`: a random id, the id WhatsApp gives, the phone number, the name, when it was made and last signed in to | As it is, or the three in the middle sealed (below) | It is erased, or the board holds 5000 and whoever signed in longest ago is dropped |
 | What someone did | `profiles`: the fingerprint or the account's id, the name last typed, four counts, first and last time | As it is | It is erased, or the board holds 2000 and the least active are dropped |
 | A post and its comments | The jobs and comments: a name, and on a job **the phone number** | As they are: the board shows them | The job is removed or rolls off |

@@ -16,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -343,7 +344,7 @@ class AccountsUnderASecret(object):
         board = self.board(env=WITH)
         backend = board.users.backend
         backend.save([{"id": "e" * 64, "wa": "", "phone": "", "name": "", "created": 1, "last_seen": 1}],
-                     [{"browser": visitor_id(CAT), "user_id": "e" * 64, "active": 1, "created": 1}])
+                     [{"browser": visitor_id(CAT), "user_id": "e" * 64, "active": 1, "created": 1, "used": int(time.time())}])
         again = self.restarted(board, env=WITH)
         self.assertEqual(again.me(CAT)["name"], given_name("e" * 64))
         self.assertNotIn("sealed", kept(again)["e" * 64])
